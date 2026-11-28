@@ -48,34 +48,29 @@ flowchart LR
 
 ---
 
-## Live Spin-Up Runbook (For Technical & Non-Technical Leads)
+## High-Yield Walkthrough Speech (Technical & Non-Technical Leads)
+
+> *"What you're looking at is Project 001 from my `multicloud-iac-100` engineering portfolio — a production-grade URL shortener and real-time click analytics platform built in Python (FastAPI) and deployed identically across both Google Cloud Platform and Microsoft Azure from a single codebase.*
+>
+> *From a business and FinOps perspective, this solves two problems: vendor neutrality and zero idle waste. Instead of paying for always-on virtual machines, both clouds run on scale-to-zero serverless compute and pay-per-request NoSQL databases. When nobody is clicking links, my cloud bill drops to literally `$0.00` — yet within milliseconds of a click, the service wakes up, redirects the user globally, and captures device, referrer, IP, and edge-region analytics.*
+>
+> *Let me show you live across both clouds. Here on GCP Cloud Run, I open `/ui`, shorten my LinkedIn URL into a custom slug, click it to trigger an HTTP 302 redirect, and refresh click stats — you can see the click persisted in Cloud Firestore and verified in BigQuery. Right beside it on Azure Container Apps, the exact same container image writes to Azure Cosmos DB Serverless and streams structured telemetry into Azure Log Analytics.*
+>
+> *Under the hood, everything is 100% automated via Terraform and GitHub Actions with zero stored passwords or API keys. CI/CD authenticates using keyless OpenID Connect — Workload Identity Federation on GCP and Entra ID Federated Credentials on Azure — builds container images remotely via `gcloud builds submit` and `az acr build` with no local Docker daemon, and includes a one-click FinOps teardown pipeline so every environment is reproducible on demand."*
+
+---
+
+## Live Spin-Up Runbook
 
 ### 1. Spin Up Live on GitHub Actions
 1. Open **[Actions -> Deploy Project Live (GCP & Azure)](https://github.com/dami-akinbi/multicloud-iac-100/actions/workflows/deploy.yml)**.
-2. Click **Run workflow** with:
-   * `project_name`: `001-multicloud-url-shortener`
-   * `cloud_target`: `both` (or `gcp` / `azure` individually)
-   * `run_smoke_test`: `true`
-3. Open the completed workflow run **Summary** to copy the live public HTTPS URLs (`SERVICE_URL`) for both Cloud Run and Azure Container Apps.
+2. Click **Run workflow** with `project_name: 001-multicloud-url-shortener`, `cloud_target: both`, and `run_smoke_test: true`.
+3. Open the completed workflow run **Summary** and click the **Minimalist Web UI (`.../ui`)** links for both GCP Cloud Run and Azure Container Apps.
 
-### 2. Interactive Demo Commands
-Replace `<SERVICE_URL>` with either the GCP Cloud Run URL or the Azure Container App URL:
-
-```bash
-# 1. Check service & cloud backend health
-curl -s <SERVICE_URL>/health
-
-# 2. Create a custom short URL
-curl -s -X POST <SERVICE_URL>/shorten \
-  -H "Content-Type: application/json" \
-  -d '{"url": "[https://github.com/dami-akinbi/multicloud-iac-100](https://github.com/dami-akinbi/multicloud-iac-100)", "custom_code": "dami-cloud"}'
-
-# 3. Open <SERVICE_URL>/dami-cloud in any browser (or test HTTP 302 redirect via curl)
-curl -I <SERVICE_URL>/dami-cloud
-
-# 4. Inspect real-time click analytics & BigQuery/edge telemetry
-curl -s <SERVICE_URL>/stats/dami-cloud
-```
+### 2. Interactive Browser Demo (`<SERVICE_URL>/ui`)
+1. Open `<SERVICE_URL>/ui` on GCP and `<SERVICE_URL>/ui` on Azure side by side.
+2. Paste any URL (e.g., `https://www.linkedin.com/in/damilolaakinbi/`), enter a custom alias, and click **Shorten URL**.
+3. Click the generated green short link to verify the live `HTTP 302` redirect, then click **Refresh Click Stats** to inspect the persisted click count and JSON telemetry.
 
 ### 3. FinOps Teardown (Zero Lingering Cost)
 1. Open **[Actions -> Teardown Project Infrastructure (FinOps)](https://github.com/dami-akinbi/multicloud-iac-100/actions/workflows/teardown.yml)**.
