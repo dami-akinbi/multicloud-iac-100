@@ -110,6 +110,7 @@ jobs:
           {
             echo "### GCP Live Deployment — \`${{ inputs.project_name }}\`"
             echo "- **Live Base URL:** ${SERVICE_URL}"
+            echo "- **Minimalist Web UI:** ${SERVICE_URL}/ui"
             echo "- **Interactive Swagger Docs:** ${SERVICE_URL}/docs"
             echo "- **Health Check:** ${SERVICE_URL}/health"
             echo "- **Sample Short Link:** ${SERVICE_URL}/${SLUG}"
@@ -201,6 +202,7 @@ jobs:
           {
             echo "### Azure Live Deployment — \`${{ inputs.project_name }}\`"
             echo "- **Live Base URL:** ${SERVICE_URL}"
+            echo "- **Minimalist Web UI:** ${SERVICE_URL}/ui"
             echo "- **Interactive Swagger Docs:** ${SERVICE_URL}/docs"
             echo "- **Health Check:** ${SERVICE_URL}/health"
             echo "- **Sample Short Link:** ${SERVICE_URL}/${SLUG}"
