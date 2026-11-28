@@ -51,6 +51,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
+          terraform_wrapper: false
 
       - name: Terraform Init
         run: terraform init -input=false
@@ -58,7 +59,7 @@ jobs:
       - name: Pre-Teardown Health Check
         if: inputs.run_smoke_test == true
         run: |
-          SERVICE_URL=$(terraform output -raw service_url 2>/dev/null || echo "")
+          SERVICE_URL=$(terraform output -raw service_url 2>/dev/null | tail -n 1 | tr -d '\r\n' || echo "")
           if [ -n "$SERVICE_URL" ]; then
             echo "Running pre-teardown health check against $SERVICE_URL"
             curl -fsS "${SERVICE_URL}/health" || true
@@ -91,6 +92,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
+          terraform_wrapper: false
 
       - name: Terraform Init
         run: terraform init -input=false
@@ -98,11 +100,12 @@ jobs:
       - name: Pre-Teardown Health Check & Capture Resource Group
         id: inspect
         run: |
-          RG_NAME=$(terraform output -raw resource_group_name 2>/dev/null || echo "rg-url-shortener-001")
+          RG_NAME=$(terraform output -raw resource_group_name 2>/dev/null | tail -n 1 | tr -d '\r\n' || echo "")
+          echo "Captured resource group: ${RG_NAME}"
           echo "rg_name=${RG_NAME}" >> "$GITHUB_OUTPUT"
 
           if [ "${{ inputs.run_smoke_test }}" = "true" ]; then
-            SERVICE_URL=$(terraform output -raw service_url 2>/dev/null || echo "")
+            SERVICE_URL=$(terraform output -raw service_url 2>/dev/null | tail -n 1 | tr -d '\r\n' || echo "")
             if [ -n "$SERVICE_URL" ]; then
               echo "Running pre-teardown health check against $SERVICE_URL"
               curl -fsS "${SERVICE_URL}/health" || true
@@ -117,9 +120,9 @@ jobs:
         env:
           RG_NAME: ${{ steps.inspect.outputs.rg_name }}
         run: |
-          if [ "$(az group exists --name "$RG_NAME")" = "true" ]; then
+          if [ -n "$RG_NAME" ] && [ "$(az group exists --name "$RG_NAME")" = "true" ]; then
             echo "Deleting lingering resource group $RG_NAME..."
             az group delete --name "$RG_NAME" --yes --no-wait
           else
-            echo "Resource group $RG_NAME already removed."
+            echo "Resource group already removed."
           fi
