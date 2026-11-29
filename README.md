@@ -17,7 +17,7 @@ A 100-project, flat-monorepo engineering portfolio demonstrating **Google Cloud 
 | # | Project | GCP Stack | Azure Stack | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **001** | [URL Shortener & Edge Analytics](./projects/001-multicloud-url-shortener) | Cloud Run + Firestore + BigQuery | Container Apps + Cosmos DB + Log Analytics | Completed (Verified Live) |
-| **002** | [Event-Driven Webhook Processor](./projects/002-event-driven-webhook-processor) | Cloud Run + Pub/Sub + DLQ + Firestore | Container Apps + Service Bus + DLQ + Cosmos DB | In Progress |
+| **002** | [Event-Driven Webhook Processor](./projects/002-event-driven-webhook-processor) | Cloud Run + Pub/Sub + DLQ + Firestore | Container Apps + Service Bus + DLQ + Cosmos DB | Ready (Live Demo) |
 | **003** | Automated Media & PDF Pipeline | Cloud Storage + Eventarc + Cloud Run Jobs | Blob Storage + Event Grid + Container Apps Jobs | Planned |
 | **004** | Ephemeral PR Preview Environments | Cloud Run Revisions + Artifact Registry + Cloud Build | Container Apps Revisions + ACR (`az acr build`) | Planned |
 

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener or 002-event-driven-webhook-processor)"
         required: true
-        default: "001-multicloud-url-shortener"
+        default: "002-event-driven-webhook-processor"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -58,9 +58,14 @@ jobs:
         run: |
           terraform init -input=false
           terraform apply -input=false -auto-approve -target=google_artifact_registry_repository.repo
-          REPO_URI=$(terraform output -raw artifact_registry_repo)
+          REPO_URI=$(terraform output -raw artifact_registry_repo | tail -n 1 | tr -d '\r\n')
           SHORT_SHA="${GITHUB_SHA::7}"
-          echo "image_uri=${REPO_URI}/url-shortener:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.project_name }}" = "001-multicloud-url-shortener" ]; then
+            IMAGE_NAME="url-shortener"
+          else
+            IMAGE_NAME="${{ inputs.project_name }}"
+          fi
+          echo "image_uri=${REPO_URI}/${IMAGE_NAME}:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Remote Build via Google Cloud Build
         uses: ./.github/actions/remote-build
@@ -73,7 +78,7 @@ jobs:
         id: deploy
         run: |
           terraform apply -input=false -auto-approve -var="image_uri=${{ steps.bootstrap.outputs.image_uri }}"
-          SERVICE_URL=$(terraform output -raw service_url)
+          SERVICE_URL=$(terraform output -raw service_url | tail -n 1 | tr -d '\r\n')
           echo "service_url=${SERVICE_URL}" >> "$GITHUB_OUTPUT"
 
       - name: Run Live GCP Smoke Test
@@ -83,7 +88,7 @@ jobs:
           SLUG: demo-${{ github.run_number }}
         run: |
           echo "Waiting for Cloud Run endpoint: ${SERVICE_URL}"
-          for i in $(seq 1 12); do
+          for i in $(seq 1 15); do
             if curl -fsS "${SERVICE_URL}/health" > /dev/null; then
               break
             fi
@@ -91,22 +96,32 @@ jobs:
           done
 
           curl -fsS "${SERVICE_URL}/health" | jq .
+          curl -fsS -o /dev/null "${SERVICE_URL}/ui"
 
-          curl -fsS -X POST "${SERVICE_URL}/shorten" \
-            -H "Content-Type: application/json" \
-            -d "{\"url\": \"https://github.com/dami-akinbi/multicloud-iac-100\", \"custom_code\": \"${SLUG}\"}" | jq .
+          if [ "${{ inputs.project_name }}" = "001-multicloud-url-shortener" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/shorten" \
+              -H "Content-Type: application/json" \
+              -d "{\"url\": \"https://github.com/dami-akinbi/multicloud-iac-100\", \"custom_code\": \"${SLUG}\"}" | jq .
 
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/${SLUG}")
-          echo "Redirect HTTP Status: ${STATUS}"
-          [ "${STATUS}" = "302" ]
-
-          curl -fsS "${SERVICE_URL}/stats/${SLUG}" | jq .
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/${SLUG}")
+            echo "Redirect HTTP Status: ${STATUS}"
+            [ "${STATUS}" = "302" ]
+            curl -fsS "${SERVICE_URL}/stats/${SLUG}" | jq .
+          elif [ "${{ inputs.project_name }}" = "002-event-driven-webhook-processor" ]; then
+            BODY='{"event_type":"payment.succeeded","source":"github-actions-smoke-test","payload":{"order_id":"SMOKE-GCP-002","amount_usd":150}}'
+            SIG=$(python3 -c 'import hmac, hashlib, sys; print(hmac.new(b"whsec_multicloud_demo_secret", sys.argv[1].encode(), hashlib.sha256).hexdigest())' "$BODY")
+            curl -fsS -X POST "${SERVICE_URL}/webhooks/ingest" \
+              -H "Content-Type: application/json" \
+              -H "X-Webhook-Signature: sha256=${SIG}" \
+              -d "$BODY" | jq .
+            sleep 4
+            curl -fsS "${SERVICE_URL}/events" | jq .summary
+          fi
 
       - name: Publish GCP Live Demo Summary
         if: always()
         env:
           SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
-          SLUG: demo-${{ github.run_number }}
         run: |
           {
             echo "### GCP Live Deployment — \`${{ inputs.project_name }}\`"
@@ -114,8 +129,6 @@ jobs:
             echo "- **Minimalist Web UI:** ${SERVICE_URL}/ui"
             echo "- **Interactive Swagger Docs:** ${SERVICE_URL}/docs"
             echo "- **Health Check:** ${SERVICE_URL}/health"
-            echo "- **Sample Short Link:** ${SERVICE_URL}/${SLUG}"
-            echo "- **Sample Click Stats:** ${SERVICE_URL}/stats/${SLUG}"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-azure:
@@ -149,10 +162,15 @@ jobs:
         run: |
           terraform init -input=false
           terraform apply -input=false -auto-approve -target=azurerm_container_registry.acr
-          ACR_NAME=$(terraform output -raw acr_name)
+          ACR_NAME=$(terraform output -raw acr_name | tail -n 1 | tr -d '\r\n')
           SHORT_SHA="${GITHUB_SHA::7}"
+          if [ "${{ inputs.project_name }}" = "001-multicloud-url-shortener" ]; then
+            IMAGE_NAME="url-shortener"
+          else
+            IMAGE_NAME="${{ inputs.project_name }}"
+          fi
           echo "acr_name=${ACR_NAME}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=url-shortener:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_NAME}:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Remote Build via Azure Container Registry
         uses: ./.github/actions/remote-build
@@ -166,7 +184,7 @@ jobs:
         id: deploy
         run: |
           terraform apply -input=false -auto-approve -var="image_tag=${{ steps.bootstrap.outputs.image_tag }}"
-          SERVICE_URL=$(terraform output -raw service_url)
+          SERVICE_URL=$(terraform output -raw service_url | tail -n 1 | tr -d '\r\n')
           echo "service_url=${SERVICE_URL}" >> "$GITHUB_OUTPUT"
 
       - name: Run Live Azure Smoke Test
@@ -184,22 +202,32 @@ jobs:
           done
 
           curl -fsS "${SERVICE_URL}/health" | jq .
+          curl -fsS -o /dev/null "${SERVICE_URL}/ui"
 
-          curl -fsS -X POST "${SERVICE_URL}/shorten" \
-            -H "Content-Type: application/json" \
-            -d "{\"url\": \"https://github.com/dami-akinbi/multicloud-iac-100\", \"custom_code\": \"${SLUG}\"}" | jq .
+          if [ "${{ inputs.project_name }}" = "001-multicloud-url-shortener" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/shorten" \
+              -H "Content-Type: application/json" \
+              -d "{\"url\": \"https://github.com/dami-akinbi/multicloud-iac-100\", \"custom_code\": \"${SLUG}\"}" | jq .
 
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/${SLUG}")
-          echo "Redirect HTTP Status: ${STATUS}"
-          [ "${STATUS}" = "302" ]
-
-          curl -fsS "${SERVICE_URL}/stats/${SLUG}" | jq .
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/${SLUG}")
+            echo "Redirect HTTP Status: ${STATUS}"
+            [ "${STATUS}" = "302" ]
+            curl -fsS "${SERVICE_URL}/stats/${SLUG}" | jq .
+          elif [ "${{ inputs.project_name }}" = "002-event-driven-webhook-processor" ]; then
+            BODY='{"event_type":"payment.succeeded","source":"github-actions-smoke-test","payload":{"order_id":"SMOKE-AZURE-002","amount_usd":150}}'
+            SIG=$(python3 -c 'import hmac, hashlib, sys; print(hmac.new(b"whsec_multicloud_demo_secret", sys.argv[1].encode(), hashlib.sha256).hexdigest())' "$BODY")
+            curl -fsS -X POST "${SERVICE_URL}/webhooks/ingest" \
+              -H "Content-Type: application/json" \
+              -H "X-Webhook-Signature: sha256=${SIG}" \
+              -d "$BODY" | jq .
+            sleep 4
+            curl -fsS "${SERVICE_URL}/events" | jq .summary
+          fi
 
       - name: Publish Azure Live Demo Summary
         if: always()
         env:
           SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
-          SLUG: demo-${{ github.run_number }}
         run: |
           {
             echo "### Azure Live Deployment — \`${{ inputs.project_name }}\`"
@@ -207,6 +235,4 @@ jobs:
             echo "- **Minimalist Web UI:** ${SERVICE_URL}/ui"
             echo "- **Interactive Swagger Docs:** ${SERVICE_URL}/docs"
             echo "- **Health Check:** ${SERVICE_URL}/health"
-            echo "- **Sample Short Link:** ${SERVICE_URL}/${SLUG}"
-            echo "- **Sample Click Stats:** ${SERVICE_URL}/stats/${SLUG}"
           } >> "$GITHUB_STEP_SUMMARY"
