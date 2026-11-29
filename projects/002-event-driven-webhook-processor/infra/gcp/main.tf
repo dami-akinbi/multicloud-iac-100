@@ -72,6 +72,12 @@ resource "google_pubsub_topic" "dead_letter" {
 }
 
 # Allow Google-managed Pub/Sub service agent to forward failed messages to the Dead-Letter Topic
+resource "google_service_account_iam_member" "pubsub_token_creator" {
+  service_account_id = google_service_account.app_sa.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
 resource "google_pubsub_topic_iam_member" "pubsub_dlq_publisher" {
   topic  = google_pubsub_topic.dead_letter.name
   role   = "roles/pubsub.publisher"
@@ -174,6 +180,7 @@ resource "google_pubsub_subscription" "worker_push" {
   }
 
   depends_on = [
+    google_service_account_iam_member.pubsub_token_creator,
     google_pubsub_topic_iam_member.pubsub_dlq_publisher,
     google_cloud_run_v2_service_iam_member.public_invoker,
   ]
