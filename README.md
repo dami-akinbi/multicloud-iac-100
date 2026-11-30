@@ -18,7 +18,7 @@ A 100-project, flat-monorepo engineering portfolio demonstrating **Google Cloud 
 | :--- | :--- | :--- | :--- | :--- |
 | **001** | [URL Shortener & Edge Analytics](./projects/001-multicloud-url-shortener) | Cloud Run + Firestore + BigQuery | Container Apps + Cosmos DB + Log Analytics | Completed (Verified Live) |
 | **002** | [Event-Driven Webhook Processor](./projects/002-event-driven-webhook-processor) | Cloud Run + Pub/Sub + DLQ + Firestore | Container Apps + Service Bus + DLQ + Cosmos DB | Completed (Verified Live) |
-| **003** | [Cloud Cost Visibility & Alerting Dashboard](./projects/003-cloud-cost-visibility-alerting) | Cloud Workflows + Monitoring Dashboard + Cloud Run + BigQuery | Logic Apps + Monitor Action Group + Azure Workbook + Container Apps | In Progress |
+| **003** | [Cloud Cost Visibility & Alerting Dashboard](./projects/003-cloud-cost-visibility-alerting) | Cloud Workflows + Monitoring Dashboard + Cloud Run + BigQuery | Logic Apps + Monitor Action Group + Azure Workbook + Container Apps | Ready (Live Demo) |
 | **004** | Automated Multi-Tier Backup & Disaster Recovery | Cloud Storage (GRS + Versioning + Lifecycle) + Cloud Workflows | Blob Storage (GRS + Versioning + Lifecycle) + Logic Apps | Planned |
 | **005** | Automated Website Uptime & Content Monitor | Cloud Run + Cloud Workflows + Monitoring Dashboard + BigQuery | Container Apps + Logic Apps + Azure Workbook + Table Storage | Planned |
 | **006** | Intelligent Customer Inquiry & Triage Manager | Cloud Run + Gemini API + Cloud Workflows + Firestore | Container Apps + Azure OpenAI + Logic Apps + Serverless DB | Planned |

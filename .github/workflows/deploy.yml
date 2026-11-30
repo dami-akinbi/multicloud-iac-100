@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener or 002-event-driven-webhook-processor)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting)"
         required: true
-        default: "002-event-driven-webhook-processor"
+        default: "003-cloud-cost-visibility-alerting"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -116,6 +116,15 @@ jobs:
               -d "$BODY" | jq .
             sleep 4
             curl -fsS "${SERVICE_URL}/events" | jq .summary
+          elif [ "${{ inputs.project_name }}" = "003-cloud-cost-visibility-alerting" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/costs/ingest" \
+              -H "Content-Type: application/json" \
+              -d '{"raw_service":"Virtual Machines","amount_usd":65.00,"resource_name":"gcp-prod-vm-01","tags":{"cost_center":"Core-Operations","environment":"production"}}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/reports/weekly-delta" \
+              -H "Content-Type: application/json" \
+              -d '{"prior_week_baseline_usd":42.00}' | jq .headline
+            curl -fsS "${SERVICE_URL}/dashboard" | jq '{total_spend_usd, by_business_category, alert_count: (.alerts | length)}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -222,6 +231,15 @@ jobs:
               -d "$BODY" | jq .
             sleep 4
             curl -fsS "${SERVICE_URL}/events" | jq .summary
+          elif [ "${{ inputs.project_name }}" = "003-cloud-cost-visibility-alerting" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/costs/ingest" \
+              -H "Content-Type: application/json" \
+              -d '{"raw_service":"Virtual Machines","amount_usd":65.00,"resource_name":"az-prod-vm-01","tags":{"cost_center":"Core-Operations","environment":"production"}}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/reports/weekly-delta" \
+              -H "Content-Type: application/json" \
+              -d '{"prior_week_baseline_usd":42.00}' | jq .headline
+            curl -fsS "${SERVICE_URL}/dashboard" | jq '{total_spend_usd, by_business_category, alert_count: (.alerts | length)}'
           fi
 
       - name: Publish Azure Live Demo Summary
