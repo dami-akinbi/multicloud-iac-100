@@ -198,21 +198,21 @@ resource "google_workflows_workflow" "weekly_finops_automation" {
         - init:
             assign:
               - service_url: "${google_cloud_run_v2_service.app.uri}"
-              - baseline_usd: $${default(map.get(args, "prior_week_baseline_usd"), 42.0)}
+              - baseline_usd: '$${default(map.get(args, "prior_week_baseline_usd"), 42.0)}'
         - trigger_weekly_delta:
             call: http.post
             args:
-              url: $${service_url + "/reports/weekly-delta"}
+              url: '$${service_url + "/reports/weekly-delta"}'
               body:
-                prior_week_baseline_usd: $${baseline_usd}
+                prior_week_baseline_usd: '$${baseline_usd}'
             result: delta_response
         - log_executive_summary:
             call: sys.log
             args:
-              text: $${"Weekly FinOps Delta Report: " + delta_response.body.headline}
+              text: '$${"Weekly FinOps Delta Report: " + delta_response.body.headline}'
               severity: "INFO"
         - finish:
-            return: $${delta_response.body}
+            return: '$${delta_response.body}'
   EOF
 
   depends_on = [google_project_service.apis]
