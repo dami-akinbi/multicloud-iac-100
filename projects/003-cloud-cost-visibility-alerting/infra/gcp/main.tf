@@ -186,10 +186,11 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 }
 
 resource "google_workflows_workflow" "weekly_finops_automation" {
-  name            = "wf-finops-weekly-delta-003"
-  region          = var.region
-  description     = "Automated weekly FinOps cost delta and threshold reporting workflow"
-  service_account = google_service_account.app_sa.email
+  name                = "wf-finops-weekly-delta-003"
+  region              = var.region
+  description         = "Automated weekly FinOps cost delta and threshold reporting workflow"
+  service_account     = google_service_account.app_sa.email
+  deletion_protection = false
 
   source_contents = <<-EOF
     main:
