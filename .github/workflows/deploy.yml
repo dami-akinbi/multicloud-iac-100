@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr)"
         required: true
-        default: "003-cloud-cost-visibility-alerting"
+        default: "004-automated-multitier-backup-dr"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -125,6 +125,23 @@ jobs:
               -H "Content-Type: application/json" \
               -d '{"prior_week_baseline_usd":42.00}' | jq .headline
             curl -fsS "${SERVICE_URL}/dashboard" | jq '{total_spend_usd, by_business_category, alert_count: (.alerts | length)}'
+          elif [ "${{ inputs.project_name }}" = "004-automated-multitier-backup-dr" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            FILE_ID=$(curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"database-dumps","file_name":"orders-prod.sql","content":"INSERT INTO orders VALUES (1, 250.00);","age_days":0}' | jq -r '.file.file_id')
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"database-dumps","file_name":"orders-prod.sql","content":"ENCRYPTED_RANSOMWARE_SIMULATION","age_days":0,"simulate_ransomware":true}' | jq '.file | {file_id, status, version_count}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/${FILE_ID}/restore" | jq '.file | {file_id, status, version_count}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"documents","file_name":"audit-q1.pdf","content":"PDF_ARCHIVE_PAYLOAD","age_days":45}' | jq '.file | {file_id, storage_tier}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"app-assets","file_name":"legacy-2024.tar.gz","content":"TAR_ARCHIVE_PAYLOAD","age_days":120}' | jq '.file | {file_id, storage_tier}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/daily-digest" | jq '{headline, by_tier, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/vault" | jq '{total_files, total_versions, by_tier}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -240,6 +257,23 @@ jobs:
               -H "Content-Type: application/json" \
               -d '{"prior_week_baseline_usd":42.00}' | jq .headline
             curl -fsS "${SERVICE_URL}/dashboard" | jq '{total_spend_usd, by_business_category, alert_count: (.alerts | length)}'
+          elif [ "${{ inputs.project_name }}" = "004-automated-multitier-backup-dr" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            FILE_ID=$(curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"database-dumps","file_name":"orders-prod.sql","content":"INSERT INTO orders VALUES (1, 250.00);","age_days":0}' | jq -r '.file.file_id')
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"database-dumps","file_name":"orders-prod.sql","content":"ENCRYPTED_RANSOMWARE_SIMULATION","age_days":0,"simulate_ransomware":true}' | jq '.file | {file_id, status, version_count}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/${FILE_ID}/restore" | jq '.file | {file_id, status, version_count}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"documents","file_name":"audit-q1.pdf","content":"PDF_ARCHIVE_PAYLOAD","age_days":45}' | jq '.file | {file_id, storage_tier}'
+            curl -fsS -X POST "${SERVICE_URL}/backups/upload" \
+              -H "Content-Type: application/json" \
+              -d '{"container":"app-assets","file_name":"legacy-2024.tar.gz","content":"TAR_ARCHIVE_PAYLOAD","age_days":120}' | jq '.file | {file_id, storage_tier}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/daily-digest" | jq '{headline, by_tier, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/vault" | jq '{total_files, total_versions, by_tier}'
           fi
 
       - name: Publish Azure Live Demo Summary
