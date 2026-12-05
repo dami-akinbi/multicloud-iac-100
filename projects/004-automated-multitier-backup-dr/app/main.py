@@ -55,9 +55,6 @@ MINIMAL_UI_HTML = """<!DOCTYPE html>
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-hover: #0ea5e9;
-      --success: #22c55e;
-      --warn: #f59e0b;
-      --error: #ef4444;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 2rem 1rem; }
@@ -89,7 +86,7 @@ MINIMAL_UI_HTML = """<!DOCTYPE html>
     .btn-restore:hover { background: rgba(34,197,94,0.32); }
     .file-item { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 0.95rem; margin-bottom: 0.75rem; }
     .file-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem; }
-    .pill { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; text-transform: uppercase; }
+    .pill { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; text-transform: uppercase; margin-left: 0.35rem; }
     .pill-hot { background: rgba(56,189,248,0.18); color: #7dd3fc; }
     .pill-cool { background: rgba(245,158,11,0.18); color: #fcd34d; }
     .pill-archive { background: rgba(168,85,247,0.2); color: #d8b4fe; }
@@ -180,109 +177,187 @@ MINIMAL_UI_HTML = """<!DOCTYPE html>
 
   <script>
     function showBanner(msg, color) {
-      const b = document.getElementById("banner");
+      var b = document.getElementById("banner");
       b.style.display = "block";
       b.style.borderColor = color || "#38bdf8";
       b.textContent = msg;
     }
 
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     async function loadHealth() {
       try {
-        const res = await fetch("/health");
-        const data = await res.json();
+        var res = await fetch("/health");
+        var data = await res.json();
         document.getElementById("cloud-badge").textContent =
-          `${data.cloud.toUpperCase()} \u2022 ${data.storage_backend} + ${data.automation_backend}`; document.getElementById("kpi-geo").textContent = data.replication_mode; } catch { document.getElementById("cloud-badge").textContent = "Multi-Tier Backup & DR Engine"; } }  async function loadVault() { const res = await fetch("/vault"); const data = await res.json();  document.getElementById("kpi-files").textContent = data.total_files; document.getElementById("kpi-versions").textContent = data.total_versions; const t = data.by_tier \vert{}\vert{} { Hot: 0, Cool: 0, Archive: 0 }; document.getElementById("kpi-tiers").textContent = `${t.Hot || 0}H / ${t.Cool \vert{}\vert{} 0}C / ${t.Archive || 0}A`;
-
-      const feed = document.getElementById("files-feed");
-      if (!data.files || data.files.length === 0) {
-        feed.innerHTML = `<p class="sub" style="margin:0">Vault is empty. Click <strong>Backup File Now</strong> above to protect a file.</p>`;
-      } else {
-        feed.innerHTML = data.files.map(f => {
-          const tierClass = f.storage_tier === "Archive" ? "pill-archive" : (f.storage_tier === "Cool" ? "pill-cool" : "pill-hot");
-          const statusClass = f.status === "OVERWRITTEN_ALERT" ? "pill-corrupt" : "pill-ok";
-          const restoreBtn = f.version_count > 1
-            ? `<button type="button" class="btn-restore" onclick="restoreFile('${f.file_id}')">Restore Previous Version (v${f.version_count - 1})</button>`
-            : "";
-          return `
-            <div class="file-item">
-              <div class="file-head">
-                <div>
-                  <strong>${f.container}/${f.file_name}</strong>
-                  <span class="pill ${tierClass}">${f.storage_tier} (${f.age_days}d)</span>
-                  <span class="pill ${statusClass}">${f.status}</span>
-                  <span class="pill pill-hot">Versions: ${f.version_count}</span>
-                </div>
-                ${restoreBtn}
-              </div>
-              <div class="sub" style="margin:0; font-size:0.82rem;">
-                Active Version: <code>v${f.version_count}</code> &bull; Cloud Version ID: <code>${f.active_cloud_version_id}</code> &bull; SHA-256: <code>${f.active_sha256.slice(0, 16)}...</code>
-              </div>
-              <pre>${f.active_preview}</pre>
-            </div>
-          `;
-        }).join("");
+          data.cloud.toUpperCase() + " \u2022 " + data.storage_backend + " + " + data.automation_backend;
+        document.getElementById("kpi-geo").textContent = data.replication_mode;
+      } catch (err) {
+        document.getElementById("cloud-badge").textContent = "Multi-Tier Backup & DR Engine";
       }
+    }
 
-      if (data.latest_digest) {
-        document.getElementById("digest-box").innerHTML = `
-          <div style="margin-bottom:0.5rem; color:#86efac; font-weight:600;">${data.latest_digest.headline}</div>
-          <pre>${JSON.stringify(data.latest_digest, null, 2)}</pre>
-        `;
+    async function loadVault() {
+      try {
+        var res = await fetch("/vault");
+        if (!res.ok) {
+          throw new Error("Vault request failed (" + res.status + ")");
+        }
+        var data = await res.json();
+
+        document.getElementById("kpi-files").textContent = data.total_files;
+        document.getElementById("kpi-versions").textContent = data.total_versions;
+        var t = data.by_tier || { Hot: 0, Cool: 0, Archive: 0 };
+        document.getElementById("kpi-tiers").textContent = (t.Hot || 0) + "H / " + (t.Cool || 0) + "C / " + (t.Archive || 0) + "A";
+
+        var feed = document.getElementById("files-feed");
+        if (!data.files || data.files.length === 0) {
+          feed.innerHTML = '<p class="sub" style="margin:0">Vault is empty. Click <strong>Backup File Now</strong> above to protect a file.</p>';
+        } else {
+          var html = "";
+          for (var i = 0; i < data.files.length; i++) {
+            var f = data.files[i];
+            var tierClass = f.storage_tier === "Archive" ? "pill-archive" : (f.storage_tier === "Cool" ? "pill-cool" : "pill-hot");
+            var statusClass = f.status === "OVERWRITTEN_ALERT" ? "pill-corrupt" : "pill-ok";
+            var restoreBtn = f.version_count > 1
+              ? '<button type="button" class="btn-restore" data-file-id="' + escapeHtml(f.file_id) + '">Restore Previous Version (v' + (f.version_count - 1) + ')</button>'
+              : "";
+            html += '<div class="file-item">' +
+              '<div class="file-head">' +
+                '<div>' +
+                  '<strong>' + escapeHtml(f.container + "/" + f.file_name) + '</strong>' +
+                  '<span class="pill ' + tierClass + '">' + escapeHtml(f.storage_tier + " (" + f.age_days + "d)") + '</span>' +
+                  '<span class="pill ' + statusClass + '">' + escapeHtml(f.status) + '</span>' +
+                  '<span class="pill pill-hot">Versions: ' + f.version_count + '</span>' +
+                '</div>' +
+                restoreBtn +
+              '</div>' +
+              '<div class="sub" style="margin:0; font-size:0.82rem;">' +
+                'Active Version: <code>v' + f.version_count + '</code> &bull; Cloud Version ID: <code>' + escapeHtml(f.active_cloud_version_id) + '</code> &bull; SHA-256: <code>' + escapeHtml(String(f.active_sha256).slice(0, 16)) + '...</code>' +
+              '</div>' +
+              '<pre>' + escapeHtml(f.active_preview) + '</pre>' +
+            '</div>';
+          }
+          feed.innerHTML = html;
+          var restoreButtons = feed.querySelectorAll(".btn-restore");
+          for (var j = 0; j < restoreButtons.length; j++) {
+            restoreButtons[j].addEventListener("click", function () {
+              restoreFile(this.getAttribute("data-file-id"));
+            });
+          }
+        }
+
+        if (data.latest_digest) {
+          document.getElementById("digest-box").innerHTML =
+            '<div style="margin-bottom:0.5rem; color:#86efac; font-weight:600;">' + escapeHtml(data.latest_digest.headline) + '</div>' +
+            '<pre>' + escapeHtml(JSON.stringify(data.latest_digest, null, 2)) + '</pre>';
+        } else {
+          document.getElementById("digest-box").innerHTML =
+            '<p class="sub" style="margin:0">Click <strong>Trigger Morning Verification Digest</strong> to generate the daily backup confirmation report.</p>';
+        }
+      } catch (err) {
+        showBanner("Failed to load vault: " + err.message, "#ef4444");
       }
     }
 
     async function restoreFile(fileId) {
-      const res = await fetch(`/backups/${fileId}/restore`, { method: "POST" });
-      const data = await res.json();
-      showBanner(`Recovered '${data.file.container}/${data.file.file_name}' from object versioning -> Status: ${data.file.status} (v${data.file.version_count}).`, "#22c55e");
-      await loadVault();
+      try {
+        showBanner("Restoring clean snapshot from object versioning...", "#38bdf8");
+        var res = await fetch("/backups/" + encodeURIComponent(fileId) + "/restore", { method: "POST" });
+        var data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Restore failed");
+        }
+        showBanner("Recovered '" + data.file.container + "/" + data.file.file_name + "' -> Status: " + data.file.status + " (v" + data.file.version_count + ").", "#22c55e");
+        await loadVault();
+      } catch (err) {
+        showBanner("Restore error: " + err.message, "#ef4444");
+      }
     }
 
-    document.getElementById("upload-btn").addEventListener("click", async () => {
-      const res = await fetch("/backups/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          container: document.getElementById("container").value,
-          file_name: document.getElementById("file-name").value,
-          content: document.getElementById("payload-content").value,
-          age_days: parseInt(document.getElementById("age-days").value, 10),
-          simulate_ransomware: false
-        })
-      });
-      const data = await res.json();
-      showBanner(`Protected '${data.file.container}/${data.file.file_name}' in ${data.file.storage_tier} tier (v${data.file.version_count}).`, "#22c55e");
-      await loadVault();
+    document.getElementById("upload-btn").addEventListener("click", async function () {
+      try {
+        showBanner("Uploading encrypted backup object to geo-redundant storage...", "#38bdf8");
+        var res = await fetch("/backups/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            container: document.getElementById("container").value,
+            file_name: document.getElementById("file-name").value,
+            content: document.getElementById("payload-content").value,
+            age_days: parseInt(document.getElementById("age-days").value, 10),
+            simulate_ransomware: false
+          })
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Backup upload failed");
+        }
+        showBanner("Protected '" + data.file.container + "/" + data.file.file_name + "' in " + data.file.storage_tier + " tier (v" + data.file.version_count + ").", "#22c55e");
+        await loadVault();
+      } catch (err) {
+        showBanner("Upload error: " + err.message, "#ef4444");
+      }
     });
 
-    document.getElementById("ransomware-btn").addEventListener("click", async () => {
-      const res = await fetch("/backups/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          container: document.getElementById("container").value,
-          file_name: document.getElementById("file-name").value,
-          content: "ENCRYPTED_BY_RANSOMWARE_LOCKBIT_SIMULATION_0x99FA",
-          age_days: 0,
-          simulate_ransomware: true
-        })
-      });
-      const data = await res.json();
-      showBanner(`RANSOMWARE OVERWRITE DETECTED on '${data.file.file_name}' (v${data.file.version_count})! Prior clean version preserved — click Restore Previous Version below.`, "#ef4444");
-      await loadVault();
+    document.getElementById("ransomware-btn").addEventListener("click", async function () {
+      try {
+        showBanner("Simulating ransomware overwrite...", "#f59e0b");
+        var res = await fetch("/backups/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            container: document.getElementById("container").value,
+            file_name: document.getElementById("file-name").value,
+            content: "ENCRYPTED_BY_RANSOMWARE_LOCKBIT_SIMULATION_0x99FA",
+            age_days: 0,
+            simulate_ransomware: true
+          })
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Ransomware simulation failed");
+        }
+        showBanner("RANSOMWARE OVERWRITE DETECTED on '" + data.file.file_name + "' (v" + data.file.version_count + ")! Click Restore Previous Version below.", "#ef4444");
+        await loadVault();
+      } catch (err) {
+        showBanner("Simulation error: " + err.message, "#ef4444");
+      }
     });
 
-    document.getElementById("digest-btn").addEventListener("click", async () => {
-      const res = await fetch("/reports/daily-digest", { method: "POST" });
-      const data = await res.json();
-      showBanner(`Morning Verification Digest dispatched: ${data.headline}`, "#38bdf8");
-      await loadVault();
+    document.getElementById("digest-btn").addEventListener("click", async function () {
+      try {
+        showBanner("Generating morning verification digest...", "#38bdf8");
+        var res = await fetch("/reports/daily-digest", { method: "POST" });
+        var data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Digest generation failed");
+        }
+        showBanner("Morning Verification Digest dispatched: " + data.headline, "#38bdf8");
+        await loadVault();
+      } catch (err) {
+        showBanner("Digest error: " + err.message, "#ef4444");
+      }
     });
 
-    document.getElementById("reset-btn").addEventListener("click", async () => {
-      await fetch("/demo/reset", { method: "POST" });
-      showBanner("Demo backup vault cleared.", "#94a3b8");
-      await loadVault();
+    document.getElementById("reset-btn").addEventListener("click", async function () {
+      try {
+        showBanner("Clearing demo vault...", "#94a3b8");
+        var res = await fetch("/demo/reset", { method: "POST" });
+        if (!res.ok) {
+          throw new Error("Reset failed");
+        }
+        showBanner("Demo backup vault cleared.", "#94a3b8");
+        await loadVault();
+      } catch (err) {
+        showBanner("Reset error: " + err.message, "#ef4444");
+      }
     });
 
     loadHealth();
@@ -291,7 +366,6 @@ MINIMAL_UI_HTML = """<!DOCTYPE html>
 </body>
 </html>
 """
-
 
 def get_gcs_client():
     global _gcs_client
