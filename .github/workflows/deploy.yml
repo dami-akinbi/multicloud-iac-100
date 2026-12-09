@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor)"
         required: true
-        default: "004-automated-multitier-backup-dr"
+        default: "005-website-uptime-content-monitor"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -142,6 +142,23 @@ jobs:
               -d '{"container":"app-assets","file_name":"legacy-2024.tar.gz","content":"TAR_ARCHIVE_PAYLOAD","age_days":120}' | jq '.file | {file_id, storage_tier}'
             curl -fsS -X POST "${SERVICE_URL}/reports/daily-digest" | jq '{headline, by_tier, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/vault" | jq '{total_files, total_versions, by_tier}'
+          elif [ "${{ inputs.project_name }}" = "005-website-uptime-content-monitor" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"healthy"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/monitors" \
+              -H "Content-Type: application/json" \
+              -d "{\"name\":\"Storefront Checkout Portal\",\"url\":\"${SERVICE_URL}/demo/target\",\"expected_keyword\":\"STOREFRONT_OPERATIONAL\",\"max_latency_ms\":2000}" | jq '.probe | {status, http_status, latency_ms}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"defaced"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"healthy"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
+            curl -fsS "${SERVICE_URL}/status" | jq '{total_monitors, availability_sla_pct, incident_count}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -274,6 +291,23 @@ jobs:
               -d '{"container":"app-assets","file_name":"legacy-2024.tar.gz","content":"TAR_ARCHIVE_PAYLOAD","age_days":120}' | jq '.file | {file_id, storage_tier}'
             curl -fsS -X POST "${SERVICE_URL}/reports/daily-digest" | jq '{headline, by_tier, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/vault" | jq '{total_files, total_versions, by_tier}'
+          elif [ "${{ inputs.project_name }}" = "005-website-uptime-content-monitor" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"healthy"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/monitors" \
+              -H "Content-Type: application/json" \
+              -d "{\"name\":\"Storefront Checkout Portal\",\"url\":\"${SERVICE_URL}/demo/target\",\"expected_keyword\":\"STOREFRONT_OPERATIONAL\",\"max_latency_ms\":2000}" | jq '.probe | {status, http_status, latency_ms}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"defaced"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/target/mode" \
+              -H "Content-Type: application/json" \
+              -d '{"mode":"healthy"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
+            curl -fsS "${SERVICE_URL}/status" | jq '{total_monitors, availability_sla_pct, incident_count}'
           fi
 
       - name: Publish Azure Live Demo Summary
