@@ -40,7 +40,7 @@ _memory_store: Dict[str, Dict[str, Any]] = {}
 _firestore_client = None
 _cosmos_container = None
 
-MINIMAL_UI_HTML = """<!DOCTYPE html>
+MINIMAL_UI_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
