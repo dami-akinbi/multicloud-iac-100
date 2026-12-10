@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage)"
         required: true
-        default: "005-website-uptime-content-monitor"
+        default: "006-intelligent-customer-inquiry-triage"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -159,6 +159,20 @@ jobs:
               -d '{"mode":"healthy"}' | jq .
             curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
             curl -fsS "${SERVICE_URL}/status" | jq '{total_monitors, availability_sla_pct, incident_count}'
+          elif [ "${{ inputs.project_name }}" = "006-intelligent-customer-inquiry-triage" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            TICKET_ID=$(curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"Amara Okafor","customer_email":"amara.okafor@enterprise-retail.io","subject":"Production checkout API returning 502 errors","message":"Our storefront checkout integration has been failing with HTTP 502 timeouts in production. Please escalate immediately!"}' | jq -r '.ticket.ticket_id')
+            curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"David Mensah","customer_email":"d.mensah@finledger.co","subject":"Duplicate invoice charge on December subscription","message":"We were charged twice on our billing card this morning. Please refund the duplicate invoice."}' | jq '.ticket | {ticket_id, priority, assigned_queue, sentiment}'
+            curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"Liam Chen","customer_email":"lchen@northstar-logistics.com","subject":"Upgrading to 250-seat Enterprise tier with custom SLA","message":"We are expanding to 250 seats next quarter and would like enterprise pricing and SOC2 documentation."}' | jq '.ticket | {ticket_id, priority, assigned_queue, inference_source}'
+            curl -fsS -X POST "${SERVICE_URL}/tickets/${TICKET_ID}/approve" | jq '.ticket | {ticket_id, workflow_status}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/escalation-summary" | jq '{headline, urgent_escalations, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/queue" | jq '{total_tickets, urgent_count, approved_count}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -308,6 +322,20 @@ jobs:
               -d '{"mode":"healthy"}' | jq .
             curl -fsS -X POST "${SERVICE_URL}/sweeps/run" | jq '{checked_count, incidents_triggered}'
             curl -fsS "${SERVICE_URL}/status" | jq '{total_monitors, availability_sla_pct, incident_count}'
+          elif [ "${{ inputs.project_name }}" = "006-intelligent-customer-inquiry-triage" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            TICKET_ID=$(curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"Amara Okafor","customer_email":"amara.okafor@enterprise-retail.io","subject":"Production checkout API returning 502 errors","message":"Our storefront checkout integration has been failing with HTTP 502 timeouts in production. Please escalate immediately!"}' | jq -r '.ticket.ticket_id')
+            curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"David Mensah","customer_email":"d.mensah@finledger.co","subject":"Duplicate invoice charge on December subscription","message":"We were charged twice on our billing card this morning. Please refund the duplicate invoice."}' | jq '.ticket | {ticket_id, priority, assigned_queue, sentiment}'
+            curl -fsS -X POST "${SERVICE_URL}/inquiries/triage" \
+              -H "Content-Type: application/json" \
+              -d '{"customer_name":"Liam Chen","customer_email":"lchen@northstar-logistics.com","subject":"Upgrading to 250-seat Enterprise tier with custom SLA","message":"We are expanding to 250 seats next quarter and would like enterprise pricing and SOC2 documentation."}' | jq '.ticket | {ticket_id, priority, assigned_queue, inference_source}'
+            curl -fsS -X POST "${SERVICE_URL}/tickets/${TICKET_ID}/approve" | jq '.ticket | {ticket_id, workflow_status}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/escalation-summary" | jq '{headline, urgent_escalations, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/queue" | jq '{total_tickets, urgent_count, approved_count}'
           fi
 
       - name: Publish Azure Live Demo Summary
