@@ -14,6 +14,7 @@ def test_health_and_ui():
     assert ui_res.status_code == 200
     assert "text/html" in ui_res.headers["content-type"]
     assert "Intelligent Customer Inquiry" in ui_res.text
+    assert r"</strong>\n" in ui_res.text
 
 
 def test_inquiry_classification_routing_and_approval_flow():
