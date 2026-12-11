@@ -21,8 +21,8 @@ A 100-project, flat-monorepo engineering portfolio demonstrating **Google Cloud 
 | **003** | [Cloud Cost Visibility & Alerting Dashboard](./projects/003-cloud-cost-visibility-alerting) | Cloud Workflows + Monitoring Dashboard + Cloud Run + BigQuery | Logic Apps + Monitor Action Group + Azure Workbook + Container Apps | Completed (Verified Live) |
 | **004** | [Automated Multi-Tier Backup & Disaster Recovery](./projects/004-automated-multitier-backup-dr) | Cloud Storage (Multi-Region + Versioning + Lifecycle) + Cloud Workflows + Cloud Run | Blob Storage (GRS + Versioning + Lifecycle) + Logic Apps + Container Apps | Completed (Verified Live) |
 | **005** | [Website Uptime & Content Integrity Monitor](./projects/005-website-uptime-content-monitor) | Cloud Run v2 + Cloud Workflows + Firestore + Cloud Monitoring | Container Apps + Logic Apps + Cosmos DB + Azure Monitor | Completed (Verified Live) |
-| **006** | [Intelligent Customer Inquiry & Triage Manager](./projects/006-intelligent-customer-inquiry-triage) | Cloud Run v2 + Vertex AI / Gemini + Cloud Workflows + Firestore | Container Apps + Azure OpenAI + Logic Apps + Cosmos DB | Ready (Live Demo) |
-| **007** | AI-Powered Predictive Inventory & Forecasting | Cloud Run + BigQuery + Gemini API + Cloud Workflows | Container Apps + Serverless DB + Azure OpenAI + Logic Apps | Planned |
+| **006** | [Intelligent Customer Inquiry & Triage Manager](./projects/006-intelligent-customer-inquiry-triage) | Cloud Run v2 + Vertex AI / Gemini + Cloud Workflows + Firestore | Container Apps + Azure OpenAI + Logic Apps + Cosmos DB | Completed (Verified Live) |
+| 007 | [AI-Powered Predictive Inventory & Forecasting](./projects/007-ai-predictive-inventory-forecasting) | Cloud Run v2 + BigQuery + Vertex AI / Gemini + Cloud Workflows | Container Apps + Cosmos DB Serverless + Azure AI Services + Logic Apps | In Progress |
 | **004** | Ephemeral PR Preview Environments | Cloud Run Revisions + Artifact Registry + Cloud Build | Container Apps Revisions + ACR (`az acr build`) | Planned |
 
 ### Tier 2: Intermediate — Networking, Data & Event Streaming
