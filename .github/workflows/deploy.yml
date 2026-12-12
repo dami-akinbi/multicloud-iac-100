@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage, 007-ai-predictive-inventory-forecasting)"
         required: true
-        default: "006-intelligent-customer-inquiry-triage"
+        default: "007-ai-predictive-inventory-forecasting"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -173,6 +173,22 @@ jobs:
             curl -fsS -X POST "${SERVICE_URL}/tickets/${TICKET_ID}/approve" | jq '.ticket | {ticket_id, workflow_status}'
             curl -fsS -X POST "${SERVICE_URL}/reports/escalation-summary" | jq '{headline, urgent_escalations, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/queue" | jq '{total_tickets, urgent_count, approved_count}'
+          elif [ "${{ inputs.project_name }}" = "007-ai-predictive-inventory-forecasting" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            sleep 1
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-GPU-900","product_name":"AI Inference GPU Server Blade","category":"Compute-Hardware","current_stock":18,"daily_sales_history":[6,7,8,9,11,13,15],"lead_time_days":5,"unit_cost_usd":1250.0,"seasonality_multiplier":1.15}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-IOT-410","product_name":"Smart Cold-Chain Telemetry Sensor","category":"IoT-Logistics","current_stock":145,"daily_sales_history":[11,12,13,14,15,16,17],"lead_time_days":7,"unit_cost_usd":45.0,"seasonality_multiplier":1.20}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-DOCK-102","product_name":"Legacy USB-C Desk Dock","category":"Peripherals","current_stock":920,"daily_sales_history":[14,12,11,9,8,7,6],"lead_time_days":4,"unit_cost_usd":38.0,"seasonality_multiplier":0.90}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            sleep 1
+            curl -fsS -X POST "${SERVICE_URL}/skus/SKU-GPU-900/approve-po" | jq '.sku | {sku_code, current_stock, stockout_risk, po_status}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/procurement-digest" | jq '{headline, at_risk_skus, recommended_po_units, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/inventory" | jq '{total_skus, at_risk_count, recommended_po_units, recommended_po_spend_usd}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -336,6 +352,20 @@ jobs:
             curl -fsS -X POST "${SERVICE_URL}/tickets/${TICKET_ID}/approve" | jq '.ticket | {ticket_id, workflow_status}'
             curl -fsS -X POST "${SERVICE_URL}/reports/escalation-summary" | jq '{headline, urgent_escalations, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/queue" | jq '{total_tickets, urgent_count, approved_count}'
+          elif [ "${{ inputs.project_name }}" = "007-ai-predictive-inventory-forecasting" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-GPU-900","product_name":"AI Inference GPU Server Blade","category":"Compute-Hardware","current_stock":18,"daily_sales_history":[6,7,8,9,11,13,15],"lead_time_days":5,"unit_cost_usd":1250.0,"seasonality_multiplier":1.15}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-IOT-410","product_name":"Smart Cold-Chain Telemetry Sensor","category":"IoT-Logistics","current_stock":145,"daily_sales_history":[11,12,13,14,15,16,17],"lead_time_days":7,"unit_cost_usd":45.0,"seasonality_multiplier":1.20}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            curl -fsS -X POST "${SERVICE_URL}/forecasts/analyze" \
+              -H "Content-Type: application/json" \
+              -d '{"sku_code":"SKU-DOCK-102","product_name":"Legacy USB-C Desk Dock","category":"Peripherals","current_stock":920,"daily_sales_history":[14,12,11,9,8,7,6],"lead_time_days":4,"unit_cost_usd":38.0,"seasonality_multiplier":0.90}' | jq '.sku | {sku_code, stockout_risk, days_of_supply, recommended_order_qty}'
+            curl -fsS -X POST "${SERVICE_URL}/skus/SKU-GPU-900/approve-po" | jq '.sku | {sku_code, current_stock, stockout_risk, po_status}'
+            curl -fsS -X POST "${SERVICE_URL}/reports/procurement-digest" | jq '{headline, at_risk_skus, recommended_po_units, webhook_dispatched}'
+            curl -fsS "${SERVICE_URL}/inventory" | jq '{total_skus, at_risk_count, recommended_po_units, recommended_po_spend_usd}'
           fi
 
       - name: Publish Azure Live Demo Summary
