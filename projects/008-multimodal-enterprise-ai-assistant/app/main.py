@@ -1088,7 +1088,7 @@ def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
             .replace('"', "&quot;")
         )
 
-    wrapped_lines = textwrap.wrap(prompt.strip(), width=54 if w >= 720 else 36)[:3]
+    wrapped_lines = textwrap.wrap(prompt.strip(), width=54 if w >= 720 else 36)
     tspans = "".join(
         f'<tspan x="44" dy="{0 if idx == 0 else 19}">{esc(line)}</tspan>'
         for idx, line in enumerate(wrapped_lines)
