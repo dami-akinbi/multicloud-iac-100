@@ -6,9 +6,9 @@ import json
 import logging
 import os
 import re
+import textwrap
 import time
 import uuid
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -44,7 +44,7 @@ ALLOWED_EXTENSIONS = {".txt", ".csv", ".xlsx", ".pdf"}
 app = FastAPI(
     title="Multimodal Enterprise AI Assistant & Studio",
     description="Conversational LLM assistant, grounded document Q&A (.txt, .csv, .xlsx, .pdf), AI image generation studio, and live Stats-for-Nerds telemetry across GCP and Azure.",
-    version="1.1.0",
+    version="1.2.0",
 )
 
 _memory_docs: Dict[str, Dict[str, Any]] = {}
@@ -99,7 +99,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
     .studio-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
     @media (max-width: 640px) { .studio-opts { grid-template-columns: 1fr; } }
     label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.28rem; color: #cbd5e1; }
-    textarea, select, input[type="file"] { width: 100%; padding: 0.62rem 0.78rem; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 0.88rem; }
+    textarea, select, input[type="file"], input[type="password"] { width: 100%; padding: 0.62rem 0.78rem; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 0.88rem; }
     textarea { min-height: 76px; line-height: 1.45; margin-bottom: 0.75rem; }
     .preset-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
     .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
@@ -120,7 +120,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
     .pill-img { background: rgba(168,85,247,0.22); color: #d8b4fe; }
     .user-q { font-size: 0.86rem; color: #cbd5e1; margin-bottom: 0.55rem; padding-bottom: 0.45rem; border-bottom: 1px solid #1e293b; }
     .ai-ans { font-size: 0.88rem; color: #f8fafc; line-height: 1.5; white-space: pre-wrap; }
-    .gen-img-wrap { margin-top: 0.75rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #020617; max-width: 600px; }
+    .gen-img-wrap { margin-top: 0.75rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #020617; max-width: 620px; }
     .gen-img-wrap img { display: block; width: 100%; height: auto; }
     .msg-nerds { margin-top: 0.65rem; padding-top: 0.5rem; border-top: 1px dashed #26334d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.73rem; color: #c084fc; display: flex; flex-wrap: wrap; gap: 0.85rem; }
     .banner { margin-top: 0.8rem; padding: 0.72rem 0.95rem; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); font-size: 0.85rem; display: none; }
@@ -163,8 +163,8 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
         </div>
         <div class="n-meta" id="n-routing">
           <span>Engine: <strong>Ready</strong></span>
+          <span>Routing: <strong>-</strong></span>
           <span>Storage: <strong>Detecting...</strong></span>
-          <span>Request ID: <strong>-</strong></span>
         </div>
       </div>
 
@@ -182,6 +182,15 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
         <div id="active-file-bar"></div>
       </div>
 
+      <div class="upload-zone" style="border-style:solid; border-color:#1e293b; padding:0.75rem 1rem;">
+        <div style="font-size:0.74rem; color:#94a3b8; font-weight:600; margin-bottom:0.38rem;">OPTIONAL: BYOK LIVE API KEY OVERRIDE (SESSION-ONLY MEMORY — FOR LIVE OPENAI GPT-4O-MINI &amp; DALL-E 3 ON AZURE):</div>
+        <div class="upload-row">
+          <div style="flex:1; min-width:220px;">
+            <input type="password" id="byok-key" placeholder="sk-... (Leave blank to use native GCP Vertex AI / Azure AI runtime)" />
+          </div>
+        </div>
+      </div>
+
       <div class="mode-tabs">
         <button type="button" class="tab-btn active" id="tab-chat">Chat &amp; Document Q&amp;A</button>
         <button type="button" class="tab-btn" id="tab-image">Image Generation Studio (Nano Banana Mode)</button>
@@ -194,25 +203,25 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
 
       <div id="image-controls" style="display:none;">
         <div class="preset-row">
-          <button type="button" class="btn-preset" id="p-img-1">Preset: Solar Data Center by Lagos Lagoon</button>
-          <button type="button" class="btn-preset" id="p-img-2">Preset: Multi-Cloud Zero-Trust Mesh Topology</button>
+          <button type="button" class="btn-preset" id="p-img-1">Preset: Romantic Paris Street &amp; Eiffel Tower Wallpaper</button>
+          <button type="button" class="btn-preset" id="p-img-2">Preset: Solar Data Center by Lagos Lagoon</button>
         </div>
         <div class="studio-opts">
           <div>
             <label for="img-style">Visual Style</label>
             <select id="img-style">
               <option value="photorealistic">Photorealistic Studio</option>
+              <option value="cinematic-wallpaper">Cinematic Lock-Screen Wallpaper</option>
               <option value="architectural-blueprint">Architectural Blueprint</option>
               <option value="3d-isometric">3D Isometric Render</option>
-              <option value="cyberpunk-neon">Cyberpunk Neon</option>
             </select>
           </div>
           <div>
             <label for="img-aspect">Aspect Ratio</label>
             <select id="img-aspect">
               <option value="16:9">16:9 Widescreen</option>
+              <option value="9:16">9:16 Phone Lock-Screen</option>
               <option value="1:1">1:1 Square</option>
-              <option value="4:3">4:3 Presentation</option>
             </select>
           </div>
         </div>
@@ -271,8 +280,8 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
           "$" + Number(stats.estimated_cost_usd).toFixed(6);
         document.getElementById("n-routing").innerHTML =
           "<span>Engine: <strong>" + escapeHtml(stats.model_engine) + "</strong></span>" +
-          "<span>Storage: <strong>" + escapeHtml(stats.storage_backend) + "</strong></span>" +
-          "<span>Request ID: <strong>" + escapeHtml(stats.request_id) + "</strong></span>";
+          "<span>Routing: <strong>" + escapeHtml(stats.routing_status || "OK") + "</strong></span>" +
+          "<span>Storage: <strong>" + escapeHtml(stats.storage_backend) + "</strong></span>";
       }
       if (sessionTotals) {
         document.getElementById("nerds-session-totals").textContent =
@@ -304,7 +313,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
       document.getElementById("image-controls").style.display = "block";
       document.getElementById("chat-presets").style.display = "none";
       document.getElementById("prompt-label").textContent = "Describe the Image to Generate";
-      document.getElementById("prompt-input").value = "A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour, glass server halls, clean architectural lighting";
+      document.getElementById("prompt-input").value = "Create a dreamy, cinematic iPhone lock-screen wallpaper inspired by a romantic street in Paris and the Eiffel Tower";
       document.getElementById("send-btn").textContent = "Generate Image";
       document.getElementById("send-btn").className = "btn-studio";
     });
@@ -334,7 +343,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
           activeFileId = latestFile.file_id;
           fileBar.innerHTML = '<div class="file-pill">Attached: ' + escapeHtml(latestFile.filename) +
             ' (' + escapeHtml(latestFile.extension.toUpperCase()) + ' &bull; ' + latestFile.char_count + ' chars &bull; ' +
-            escapeHtml(latestFile.structure_summary) + ' &bull; Saved: ' + escapeHtml(latestFile.storage_uri) + ')</div>';
+            escapeHtml(latestFile.structure_summary) + ')</div>';
         } else {
           activeFileId = null;
           fileBar.innerHTML = "";
@@ -372,8 +381,8 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
             imgBlock +
             '<div class="msg-nerds">' +
               '<span>Model: ' + escapeHtml(ns.model_engine || "") + '</span>' +
+              '<span>Routing: ' + escapeHtml(ns.routing_status || "") + '</span>' +
               '<span>Tokens: ' + (ns.total_tokens || 0) + ' (in:' + (ns.prompt_tokens || 0) + ' ctx:' + (ns.context_tokens || 0) + ' out:' + (ns.completion_tokens || 0) + ')</span>' +
-              '<span>TTFT: ' + (ns.ttft_ms || 0) + 'ms</span>' +
               '<span>Total: ' + (ns.total_latency_ms || 0) + 'ms (' + (ns.tokens_per_sec || 0) + ' tok/s)</span>' +
               '<span>Cost: $' + Number(ns.estimated_cost_usd || 0).toFixed(6) + '</span>' +
             '</div>' +
@@ -430,27 +439,29 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
 
     document.getElementById("send-btn").addEventListener("click", async function () {
       var promptText = document.getElementById("prompt-input").value.trim();
+      var byokKey = document.getElementById("byok-key").value.trim();
       if (!promptText) {
         showBanner("Please enter a prompt first.", "#f59e0b");
         return;
       }
       try {
         if (currentMode === "image") {
-          showBanner("Generating studio artwork & recording Stats for Nerds...", "#a855f7");
+          showBanner("Generating image & recording Stats for Nerds...", "#a855f7");
           var imgRes = await fetch("/images/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               prompt: promptText,
               style: document.getElementById("img-style").value,
-              aspect_ratio: document.getElementById("img-aspect").value
+              aspect_ratio: document.getElementById("img-aspect").value,
+              api_key_override: byokKey || null
             })
           });
           var imgData = await imgRes.json();
           if (!imgRes.ok) {
             throw new Error(imgData.detail || "Image generation failed");
           }
-          showBanner("Image generated in " + imgData.turn.nerds_stats.total_latency_ms + " ms -> " + imgData.turn.storage_uri, "#a855f7");
+          showBanner("Image generated via " + imgData.turn.nerds_stats.model_engine + " in " + imgData.turn.nerds_stats.total_latency_ms + " ms.", "#a855f7");
         } else {
           showBanner("Running LLM synthesis & saving report artifact...", "#38bdf8");
           var chatRes = await fetch("/chat", {
@@ -458,14 +469,15 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               prompt: promptText,
-              file_id: activeFileId
+              file_id: activeFileId,
+              api_key_override: byokKey || null
             })
           });
           var chatData = await chatRes.json();
           if (!chatRes.ok) {
             throw new Error(chatData.detail || "Chat request failed");
           }
-          showBanner("Response generated (" + chatData.turn.nerds_stats.total_tokens + " tokens @ " + chatData.turn.nerds_stats.tokens_per_sec + " tok/s).", "#22c55e");
+          showBanner("Response via " + chatData.turn.nerds_stats.model_engine + " (" + chatData.turn.nerds_stats.total_tokens + " tokens).", "#22c55e");
         }
         await loadSession();
       } catch (err) {
@@ -487,10 +499,10 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
       document.getElementById("prompt-input").value = "Compare keyless OIDC Workload Identity Federation on GCP Cloud Run versus User-Assigned Managed Identity on Azure Container Apps.";
     });
     document.getElementById("p-img-1").addEventListener("click", function () {
-      document.getElementById("prompt-input").value = "A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour, glass server halls, clean architectural lighting";
+      document.getElementById("prompt-input").value = "Create a dreamy, cinematic iPhone lock-screen wallpaper inspired by a romantic street in Paris and the Eiffel Tower";
     });
     document.getElementById("p-img-2").addEventListener("click", function () {
-      document.getElementById("prompt-input").value = "Isometric 3D visualization of a zero-trust multi-cloud mesh linking Vertex AI and Azure OpenAI with glowing fiber interconnects";
+      document.getElementById("prompt-input").value = "A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour, glass server halls, clean architectural lighting";
     });
 
     loadHealth();
@@ -768,6 +780,7 @@ def _estimate_tokens(text: str) -> int:
 
 def _build_nerds_stats(
     model_engine: str,
+    routing_status: str,
     prompt_text: str,
     context_text: str,
     completion_text: str,
@@ -799,6 +812,7 @@ def _build_nerds_stats(
         "compute_runtime": compute_label,
         "storage_backend": storage_label,
         "model_engine": model_engine,
+        "routing_status": routing_status,
         "prompt_tokens": p_tok,
         "context_tokens": ctx_tok,
         "completion_tokens": c_tok,
@@ -810,22 +824,52 @@ def _build_nerds_stats(
     }
 
 
-def _try_live_llm_chat(full_prompt: str) -> Optional[Tuple[str, str, Optional[int], Optional[int]]]:
+def _try_live_llm_chat(
+    full_prompt: str,
+    api_key_override: Optional[str] = None,
+) -> Tuple[Optional[Tuple[str, str, Optional[int], Optional[int]]], str]:
+    if api_key_override:
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                resp = client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key_override}", "Content-Type": "application/json"},
+                    json={"model": "gpt-4o-mini", "messages": [{"role": "user", "content": full_prompt}], "max_tokens": 700},
+                )
+                if resp.status_code == 200:
+                    body = resp.json()
+                    text = body["choices"][0]["message"]["content"].strip()
+                    usage = body.get("usage", {})
+                    return (
+                        (text, "OpenAI Live (gpt-4o-mini)", usage.get("prompt_tokens"), usage.get("completion_tokens")),
+                        "LIVE_BYOK_API (HTTP 200)",
+                    )
+                return None, f"BYOK_FALLBACK (HTTP {resp.status_code})"
+        except Exception as exc:
+            return None, f"BYOK_ERROR ({type(exc).__name__})"
+
     if not ENABLE_LIVE_LLM:
-        return None
-    try:
-        if CLOUD_PROVIDER == "gcp":
+        return None, "NATIVE_AZURE_SYNTHESIS (ENABLE_LIVE_LLM=false)"
+
+    if CLOUD_PROVIDER == "gcp":
+        last_status = "UNATTEMPTED"
+        try:
             import google.auth
             from google.auth.transport.requests import Request as GoogleAuthRequest
 
             creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
             creds.refresh(GoogleAuthRequest())
-            for model_id in (VERTEX_GEMINI_MODEL, "gemini-2.0-flash"):
+            candidate_models = []
+            for m in (VERTEX_GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"):
+                if m not in candidate_models:
+                    candidate_models.append(m)
+
+            for model_id in candidate_models:
                 endpoint = (
                     f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
                     f"/locations/{GCP_REGION}/publishers/google/models/{model_id}:generateContent"
                 )
-                with httpx.Client(timeout=12.0) as client:
+                with httpx.Client(timeout=18.0) as client:
                     resp = client.post(
                         endpoint,
                         headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
@@ -836,35 +880,39 @@ def _try_live_llm_chat(full_prompt: str) -> Optional[Tuple[str, str, Optional[in
                         text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
                         usage = body.get("usageMetadata", {})
                         return (
-                            text,
-                            f"Vertex AI ({model_id})",
-                            usage.get("promptTokenCount"),
-                            usage.get("candidatesTokenCount"),
+                            (text, f"Vertex AI ({model_id})", usage.get("promptTokenCount"), usage.get("candidatesTokenCount")),
+                            f"LIVE_VERTEX_AI ({model_id} HTTP 200)",
                         )
-        elif CLOUD_PROVIDER == "azure" and AZURE_OPENAI_ENDPOINT:
+                    last_status = f"VERTEX_FALLBACK ({model_id} HTTP {resp.status_code})"
+            return None, last_status
+        except Exception as exc:
+            return None, f"VERTEX_ERROR ({type(exc).__name__})"
+
+    if CLOUD_PROVIDER == "azure" and AZURE_OPENAI_ENDPOINT:
+        try:
             from azure.identity import DefaultAzureCredential
 
             token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default").token
             url = f"{AZURE_OPENAI_ENDPOINT.rstrip('/')}/openai/deployments/{AZURE_OPENAI_DEPLOYMENT}/chat/completions?api-version=2024-06-01"
-            with httpx.Client(timeout=12.0) as client:
+            with httpx.Client(timeout=18.0) as client:
                 resp = client.post(
                     url,
                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                    json={"messages": [{"role": "user", "content": full_prompt}], "max_tokens": 550},
+                    json={"messages": [{"role": "user", "content": full_prompt}], "max_tokens": 650},
                 )
                 if resp.status_code == 200:
                     body = resp.json()
                     text = body["choices"][0]["message"]["content"].strip()
                     usage = body.get("usage", {})
                     return (
-                        text,
-                        f"Azure OpenAI ({AZURE_OPENAI_DEPLOYMENT})",
-                        usage.get("prompt_tokens"),
-                        usage.get("completion_tokens"),
+                        (text, f"Azure OpenAI ({AZURE_OPENAI_DEPLOYMENT})", usage.get("prompt_tokens"), usage.get("completion_tokens")),
+                        "LIVE_AZURE_OPENAI (HTTP 200)",
                     )
-    except Exception as exc:
-        logger.warning("Live LLM call fell back to extractive document synthesizer: %s", exc)
-    return None
+                return None, f"AZURE_FALLBACK (HTTP {resp.status_code})"
+        except Exception as exc:
+            return None, f"AZURE_ERROR ({type(exc).__name__})"
+
+    return None, "LOCAL_SYNTHESIS"
 
 
 def _synthesize_document_brief(prompt: str, file_doc: Dict[str, Any]) -> str:
@@ -874,120 +922,162 @@ def _synthesize_document_brief(prompt: str, file_doc: Dict[str, Any]) -> str:
 
     clean_text = re.sub(r"\[Page \d+\]\s*", "", extracted)
     raw_lines = [ln.strip() for ln in clean_text.splitlines() if len(ln.strip()) > 3]
-    headings = [
-        ln for ln in raw_lines
-        if len(ln) <= 72 and not ln.endswith(".") and not ln.startswith("/") and not ln.isdigit()
-    ][:6]
-
     sentences = [
         s.strip()
         for s in re.split(r"(?<=[.!?])\s+", " ".join(raw_lines))
         if len(s.strip()) >= 35
     ]
 
-    stop_words = {
-        "what", "which", "from", "with", "that", "this", "have", "were", "create",
-        "high", "value", "executive", "summary", "followed", "interesting", "knows",
-        "document", "attached", "please", "about", "there", "their", "into",
-    }
-    keywords = [w for w in re.findall(r"[a-zA-Z0-9_-]{4,}", prompt.lower()) if w not in stop_words]
-    matched_sentences = [
-        s for s in sentences if any(kw in s.lower() for kw in keywords)
-    ] if keywords else []
+    if CLOUD_PROVIDER == "azure":
+        # Azure Copilot Persona: Actionable Risk, Governance & Comparative Matrix style
+        top_insights = sentences[:4] or raw_lines[:4]
+        secondary_facts = [s for s in sentences[4:9]] or raw_lines[4:8]
+        insight_lines = "\n".join(f"  [{idx + 1}] {pt}" for idx, pt in enumerate(top_insights))
+        fact_lines = "\n".join(f"  * Insight: {pt}" for pt in secondary_facts)
+        return (
+            f"[Azure AI Document Intelligence Brief] File: {fname} ({summary_meta})\n"
+            f"Query Context: \"{prompt}\"\n\n"
+            f"1. Core Analytical Findings:\n{insight_lines}\n\n"
+            f"2. Supplemental Knowledge & Did-You-Know Highlights:\n{fact_lines}"
+        )
 
-    exec_points = (matched_sentences[:4] if matched_sentences else sentences[:4]) or raw_lines[:4]
-    did_you_know_candidates = [s for s in sentences if s not in exec_points][:4]
-    if not did_you_know_candidates:
-        did_you_know_candidates = raw_lines[4:8]
-
-    sections_str = " | ".join(headings) if headings else summary_meta
+    exec_points = sentences[:4] or raw_lines[:4]
+    did_you_know_candidates = [s for s in sentences if s not in exec_points][:4] or raw_lines[4:8]
     exec_block = "\n".join(f"• {pt}" for pt in exec_points)
     dyk_block = "\n".join(f"• Did you know? {pt}" for pt in did_you_know_candidates)
-
     return (
-        f"Executive Summary — '{fname}' ({summary_meta})\n"
-        f"Document Structure & Topics: {sections_str}\n\n"
-        f"Key Findings & Takeaways:\n{exec_block}\n\n"
-        f"Interesting Did-You-Knows from '{fname}':\n{dyk_block}"
+        f"[GCP Document Synthesis] '{fname}' ({summary_meta})\n\n"
+        f"Key Takeaways:\n{exec_block}\n\n"
+        f"Did You Know?\n{dyk_block}"
     )
 
 
-def _generate_grounded_reply(prompt: str, file_doc: Optional[Dict[str, Any]]) -> Tuple[str, str, Optional[int], Optional[int]]:
+def _generate_grounded_reply(
+    prompt: str,
+    file_doc: Optional[Dict[str, Any]],
+    api_key_override: Optional[str] = None,
+) -> Tuple[str, str, str, Optional[int], Optional[int]]:
     if file_doc:
         extracted = file_doc.get("extracted_text", "")
         fname = file_doc.get("filename", "uploaded-file")
         summary_meta = file_doc.get("structure_summary", "")
-        llm_prompt = (
-            f"You are an enterprise AI analyst. Answer the user's request thoroughly using the uploaded document "
-            f"'{fname}' ({summary_meta}).\n\nDocument Content:\n{extracted[:12000]}\n\nUser Request: {prompt}"
+        persona_instruction = (
+            "Write in the crisp, executive style of Google Gemini with clear bullet takeaways and engaging 'Did You Know?' insights."
+            if CLOUD_PROVIDER == "gcp"
+            else "Write in the structured enterprise style of Microsoft Copilot with numbered strategic findings and governance takeaways."
         )
-        live = _try_live_llm_chat(llm_prompt)
+        llm_prompt = (
+            f"{persona_instruction} Analyze the uploaded document '{fname}' ({summary_meta}) and answer the user's request thoroughly.\n\n"
+            f"Document Content:\n{extracted[:14000]}\n\nUser Request: {prompt}"
+        )
+        live, routing_status = _try_live_llm_chat(llm_prompt, api_key_override=api_key_override)
         if live:
-            return live
+            text, engine, in_tok, out_tok = live
+            return text, engine, routing_status, in_tok, out_tok
 
         reply = _synthesize_document_brief(prompt, file_doc)
-        engine = "Vertex AI Gemini Grounded RAG (GCP)" if CLOUD_PROVIDER == "gcp" else (
-            "Azure OpenAI Grounded RAG (Azure)" if CLOUD_PROVIDER == "azure" else "Multimodal Grounded RAG Engine"
+        engine = "Vertex AI Grounded Synthesizer (GCP)" if CLOUD_PROVIDER == "gcp" else (
+            "Azure AI Copilot Synthesizer (Azure)" if CLOUD_PROVIDER == "azure" else "Multimodal Grounded Engine"
         )
-        return reply, engine, None, None
+        return reply, engine, routing_status, None, None
 
-    live = _try_live_llm_chat(prompt)
+    live, routing_status = _try_live_llm_chat(prompt, api_key_override=api_key_override)
     if live:
-        return live
+        text, engine, in_tok, out_tok = live
+        return text, engine, routing_status, in_tok, out_tok
 
-    lower_p = prompt.lower()
-    if "oidc" in lower_p or "managed identity" in lower_p or "multi-cloud" in lower_p:
+    if CLOUD_PROVIDER == "azure":
         reply = (
-            "Multi-Cloud Zero-Trust Identity Comparison:\n\n"
-            "• GCP Workload Identity Federation + Service Accounts: GitHub Actions exchanges a short-lived OIDC JWT via STS for temporary Google credentials, while Cloud Run v2 executes under a least-privilege Service Account (roles/datastore.user, roles/storage.objectAdmin, roles/aiplatform.user).\n"
-            "• Azure Federated OIDC + User-Assigned Managed Identity: Entra ID trusts the GitHub repository subject claim directly, and Azure Container Apps authenticates to Cosmos DB, Blob Storage, and Azure AI Services using DefaultAzureCredential with zero connection strings."
+            f"[Azure AI Copilot Assistant]\n"
+            f"Prompt Analyzed: \"{prompt}\"\n"
+            f"• Identity & Governance: Azure Container Apps authenticates passwordlessly via User-Assigned Managed Identity (DefaultAzureCredential) to Cosmos DB Serverless and Blob Storage.\n"
+            f"• Tip: Enter an OpenAI API key in the Session Override box above for live GPT-4o-mini responses on Azure, or upload a .txt/.csv/.xlsx/.pdf file for grounded analysis."
         )
+        engine = "Azure AI Copilot Engine (Azure)"
     else:
         reply = (
-            f"Enterprise AI Assistant Response:\n\n"
-            f"I have processed your prompt: \"{prompt}\".\n"
-            f"• Active Cloud Runtime: {CLOUD_PROVIDER.upper()} serverless execution.\n"
-            f"• Document Grounding: Upload any .txt, .csv, .xlsx, or .pdf file to generate structured executive summaries and save report artifacts to cloud storage."
+            f"[Vertex AI Gemini Assistant]\n"
+            f"Prompt Analyzed: \"{prompt}\"\n"
+            f"• Serverless Architecture: Cloud Run v2 scales from 0 to 3 instances using a least-privilege Service Account bound to Firestore and Cloud Storage.\n"
+            f"• Tip: Upload any .txt, .csv, .xlsx, or .pdf document to extract structured summaries and save reports to GCS."
         )
-    engine = "Vertex AI Gemini Engine (GCP)" if CLOUD_PROVIDER == "gcp" else (
-        "Azure OpenAI Engine (Azure)" if CLOUD_PROVIDER == "azure" else "Enterprise LLM Engine"
-    )
-    return reply, engine, None, None
+        engine = "Vertex AI Gemini Engine (GCP)"
+    return reply, engine, routing_status, None, None
 
 
-def _try_vertex_imagen(prompt: str, aspect_ratio: str) -> Optional[bytes]:
-    if not ENABLE_LIVE_LLM or CLOUD_PROVIDER != "gcp":
-        return None
-    try:
-        import google.auth
-        from google.auth.transport.requests import Request as GoogleAuthRequest
+def _try_live_image_generation(
+    prompt: str,
+    style: str,
+    aspect_ratio: str,
+    api_key_override: Optional[str] = None,
+) -> Tuple[Optional[Tuple[bytes, str, str]], str]:
+    full_visual_prompt = f"{prompt}. Style: {style}, ultra-detailed, high-craft composition."
 
-        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        creds.refresh(GoogleAuthRequest())
-        endpoint = (
-            f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
-            f"/locations/{GCP_REGION}/publishers/google/models/{VERTEX_IMAGEN_MODEL}:predict"
-        )
-        with httpx.Client(timeout=20.0) as client:
-            resp = client.post(
-                endpoint,
-                headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
-                json={
-                    "instances": [{"prompt": prompt}],
-                    "parameters": {"sampleCount": 1, "aspectRatio": aspect_ratio},
-                },
-            )
-            if resp.status_code == 200:
-                preds = resp.json().get("predictions", [])
-                if preds and preds[0].get("bytesBase64Encoded"):
-                    return base64.b64decode(preds[0]["bytesBase64Encoded"])
-    except Exception as exc:
-        logger.warning("Vertex Imagen 3 call fell back to Semantic Scene SVG Composer: %s", exc)
-    return None
+    if api_key_override:
+        try:
+            size = "1792x1024" if aspect_ratio == "16:9" else ("1024x1792" if aspect_ratio == "9:16" else "1024x1024")
+            with httpx.Client(timeout=35.0) as client:
+                resp = client.post(
+                    "https://api.openai.com/v1/images/generations",
+                    headers={"Authorization": f"Bearer {api_key_override}", "Content-Type": "application/json"},
+                    json={
+                        "model": "dall-e-3",
+                        "prompt": full_visual_prompt,
+                        "n": 1,
+                        "size": size,
+                        "response_format": "b64_json",
+                    },
+                )
+                if resp.status_code == 200:
+                    b64_img = resp.json()["data"][0]["b64_json"]
+                    return (
+                        (base64.b64decode(b64_img), "image/png", "OpenAI DALL-E 3 (Live PNG)"),
+                        "LIVE_DALLE3 (HTTP 200)",
+                    )
+                return None, f"DALLE3_FALLBACK (HTTP {resp.status_code})"
+        except Exception as exc:
+            return None, f"DALLE3_ERROR ({type(exc).__name__})"
+
+    if ENABLE_LIVE_LLM and CLOUD_PROVIDER == "gcp":
+        last_status = "UNATTEMPTED"
+        try:
+            import google.auth
+            from google.auth.transport.requests import Request as GoogleAuthRequest
+
+            creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+            creds.refresh(GoogleAuthRequest())
+            imagen_ar = aspect_ratio if aspect_ratio in ("1:1", "3:4", "4:3", "9:16", "16:9") else "16:9"
+            for model_id in (VERTEX_IMAGEN_MODEL, "imagen-3.0-fast-generate-001", "imagen-3.0-generate-001"):
+                endpoint = (
+                    f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+                    f"/locations/{GCP_REGION}/publishers/google/models/{model_id}:predict"
+                )
+                with httpx.Client(timeout=30.0) as client:
+                    resp = client.post(
+                        endpoint,
+                        headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
+                        json={
+                            "instances": [{"prompt": full_visual_prompt}],
+                            "parameters": {"sampleCount": 1, "aspectRatio": imagen_ar},
+                        },
+                    )
+                    if resp.status_code == 200:
+                        preds = resp.json().get("predictions", [])
+                        if preds and preds[0].get("bytesBase64Encoded"):
+                            return (
+                                (base64.b64decode(preds[0]["bytesBase64Encoded"]), "image/png", f"Vertex AI Imagen 3 ({model_id})"),
+                                f"LIVE_IMAGEN3 ({model_id} HTTP 200)",
+                            )
+                    last_status = f"IMAGEN_FALLBACK ({model_id} HTTP {resp.status_code})"
+            return None, last_status
+        except Exception as exc:
+            return None, f"IMAGEN_ERROR ({type(exc).__name__})"
+
+    return None, "AZURE_BLUEPRINT_COMPOSER (No DALL-E key provided)"
 
 
 def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
-    w, h = (960, 540) if aspect_ratio == "16:9" else ((720, 720) if aspect_ratio == "1:1" else (800, 600))
+    w, h = (960, 540) if aspect_ratio == "16:9" else ((540, 960) if aspect_ratio == "9:16" else (720, 720))
     lp = prompt.lower()
 
     def esc(val: str) -> str:
@@ -998,10 +1088,40 @@ def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
             .replace('"', "&quot;")
         )
 
-    safe_caption = esc(prompt[:78])
+    wrapped_lines = textwrap.wrap(prompt.strip(), width=54 if w >= 720 else 36)[:3]
+    tspans = "".join(
+        f'<tspan x="44" dy="{0 if idx == 0 else 19}">{esc(line)}</tspan>'
+        for idx, line in enumerate(wrapped_lines)
+    )
+    footer_height = 46 + (len(wrapped_lines) * 19)
+    footer_y = h - footer_height - 20
     safe_style = esc(style.upper())
 
-    if any(k in lp for k in ("solar", "lagoon", "data center", "lagos", "golden hour", "water", "ocean")):
+    if any(k in lp for k in ("paris", "eiffel", "romantic", "street", "wallpaper")):
+        cx = int(w * 0.50)
+        base_y = int(h * 0.76)
+        top_y = int(h * 0.14)
+        scene_layers = f"""
+  <defs>
+    <linearGradient id="parisSky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="48%" stop-color="#831843" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+  <rect width="{w}" height="{h}" fill="url(#parisSky)" />
+  <circle cx="{int(w*0.76)}" cy="{int(h*0.24)}" r="44" fill="#fde68a" fill-opacity="0.85" />
+  <path d="M {cx-110} {base_y} Q {cx-45} {int(h*0.46)} {cx-10} {top_y} L {cx+10} {top_y} Q {cx+45} {int(h*0.46)} {cx+110} {base_y} L {cx+68} {base_y} Q {cx} {int(h*0.60)} {cx-68} {base_y} Z" fill="#0f172a" fill-opacity="0.88" stroke="#fcd34d" stroke-width="2" />
+  <line x1="{cx-58}" y1="{int(h*0.54)}" x2="{cx+58}" y2="{int(h*0.54)}" stroke="#fcd34d" stroke-width="3" />
+  <line x1="{cx-32}" y1="{int(h*0.36)}" x2="{cx+32}" y2="{int(h*0.36)}" stroke="#fcd34d" stroke-width="2.5" />
+  <line x1="{cx}" y1="{top_y-22}" x2="{cx}" y2="{top_y}" stroke="#fde047" stroke-width="3" />
+  <rect x="0" y="{base_y}" width="{w}" height="{h - base_y}" fill="#090d16" />
+  <circle cx="{int(w*0.20)}" cy="{base_y-28}" r="9" fill="#fde047" />
+  <line x1="{int(w*0.20)}" y1="{base_y-19}" x2="{int(w*0.20)}" y2="{base_y}" stroke="#94a3b8" stroke-width="3" />
+  <circle cx="{int(w*0.80)}" cy="{base_y-28}" r="9" fill="#fde047" />
+  <line x1="{int(w*0.80)}" y1="{base_y-19}" x2="{int(w*0.80)}" y2="{base_y}" stroke="#94a3b8" stroke-width="3" />
+"""
+    elif any(k in lp for k in ("solar", "lagoon", "data center", "lagos", "golden hour")):
         scene_layers = f"""
   <defs>
     <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -1009,72 +1129,33 @@ def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
       <stop offset="52%" stop-color="#7c2d12" />
       <stop offset="100%" stop-color="#f59e0b" />
     </linearGradient>
-    <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.45" />
-      <stop offset="100%" stop-color="#020617" />
-    </linearGradient>
   </defs>
   <rect width="{w}" height="{int(h*0.62)}" fill="url(#sky)" />
-  <circle cx="{int(w*0.74)}" cy="{int(h*0.36)}" r="54" fill="#fde047" fill-opacity="0.9" />
-  <rect y="{int(h*0.62)}" width="{w}" height="{int(h*0.38)}" fill="url(#water)" />
-  <line x1="0" y1="{int(h*0.62)}" x2="{w}" y2="{int(h*0.62)}" stroke="#fde047" stroke-width="2" />
-  <rect x="{int(w*0.12)}" y="{int(h*0.34)}" width="{int(w*0.46)}" height="{int(h*0.28)}" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
-  <polygon points="{int(w*0.10)},{int(h*0.34)} {int(w*0.35)},{int(h*0.24)} {int(w*0.60)},{int(h*0.34)}" fill="#0284c7" stroke="#7dd3fc" stroke-width="2" />
-  <g fill="#38bdf8" fill-opacity="0.75">
-    <rect x="{int(w*0.16)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
-    <rect x="{int(w*0.23)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
-    <rect x="{int(w*0.30)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
-    <rect x="{int(w*0.37)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
-    <rect x="{int(w*0.44)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
-  </g>
-  <ellipse cx="{int(w*0.74)}" cy="{int(h*0.73)}" rx="68" ry="10" fill="#fde047" fill-opacity="0.35" />
-"""
-    elif any(k in lp for k in ("mesh", "network", "vertex", "azure", "cloud", "topology", "isometric", "fiber")):
-        scene_layers = f"""
-  <defs>
-    <radialGradient id="meshBg" cx="50%" cy="45%" r="65%">
-      <stop offset="0%" stop-color="#1e1b4b" />
-      <stop offset="100%" stop-color="#020617" />
-    </radialGradient>
-  </defs>
-  <rect width="{w}" height="{h}" fill="url(#meshBg)" />
-  <g stroke="#38bdf8" stroke-width="2.5" stroke-opacity="0.75">
-    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.24)}" />
-    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.54)}" />
-    <line x1="{int(w*0.76)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.24)}" />
-    <line x1="{int(w*0.76)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.54)}" />
-    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.76)}" y2="{int(h*0.38)}" stroke="#c084fc" stroke-dasharray="8 6" />
-  </g>
-  <rect x="{int(w*0.14)}" y="{int(h*0.29)}" width="160" height="84" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
-  <text x="{int(w*0.22)}" y="{int(h*0.37)}" text-anchor="middle" fill="#7dd3fc" font-family="sans-serif" font-size="14" font-weight="700">GCP VERTEX AI</text>
-  <rect x="{int(w*0.68)}" y="{int(h*0.29)}" width="170" height="84" rx="12" fill="#0f172a" stroke="#a855f7" stroke-width="2.5" />
-  <text x="{int(w*0.77)}" y="{int(h*0.37)}" text-anchor="middle" fill="#e9d5ff" font-family="sans-serif" font-size="14" font-weight="700">AZURE OPENAI</text>
-  <circle cx="{int(w*0.50)}" cy="{int(h*0.24)}" r="28" fill="#0f172a" stroke="#22c55e" stroke-width="3" />
-  <text x="{int(w*0.50)}" y="{int(h*0.25)}" text-anchor="middle" fill="#86efac" font-family="sans-serif" font-size="11" font-weight="700">OIDC</text>
-  <circle cx="{int(w*0.50)}" cy="{int(h*0.54)}" r="28" fill="#0f172a" stroke="#f59e0b" stroke-width="3" />
-  <text x="{int(w*0.50)}" y="{int(h*0.55)}" text-anchor="middle" fill="#fde68a" font-family="sans-serif" font-size="11" font-weight="700">MESH</text>
+  <circle cx="{int(w*0.74)}" cy="{int(h*0.34)}" r="50" fill="#fde047" fill-opacity="0.9" />
+  <rect y="{int(h*0.62)}" width="{w}" height="{int(h*0.38)}" fill="#0c4a6e" />
+  <rect x="{int(w*0.14)}" y="{int(h*0.34)}" width="{int(w*0.44)}" height="{int(h*0.28)}" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+  <polygon points="{int(w*0.12)},{int(h*0.34)} {int(w*0.36)},{int(h*0.24)} {int(w*0.60)},{int(h*0.34)}" fill="#0284c7" stroke="#7dd3fc" stroke-width="2" />
 """
     else:
-        digest = hashlib.sha256(f"{prompt}:{style}:{aspect_ratio}".encode("utf-8")).hexdigest()
-        c1, c2 = "#38bdf8", "#a855f7"
-        bars = []
-        for idx in range(7):
-            bh = 55 + (int(digest[idx * 2 : idx * 2 + 2], 16) % 165)
-            bx = int(w * 0.16) + idx * int((w * 0.68) / 7)
-            by = int(h * 0.66) - bh
-            bars.append(f'<rect x="{bx}" y="{by}" width="54" height="{bh}" rx="6" fill="{c1 if idx % 2 == 0 else c2}" fill-opacity="0.35" stroke="{c1}" stroke-width="2" />')
+        digest = hashlib.sha256(f"{prompt}:{style}".encode("utf-8")).hexdigest()
+        c1 = "#38bdf8" if CLOUD_PROVIDER == "azure" else "#a855f7"
+        c2 = "#818cf8" if CLOUD_PROVIDER == "azure" else "#ec4899"
+        cx = int(w * 0.5)
+        cy = int(h * 0.42)
+        r1 = 75 + (int(digest[:2], 16) % 45)
         scene_layers = f"""
-  <rect width="{w}" height="{h}" fill="#090d16" />
-  <circle cx="{int(w*0.80)}" cy="{int(h*0.24)}" r="46" fill="#a855f7" fill-opacity="0.25" stroke="#c084fc" stroke-width="2" />
-  {''.join(bars)}
+  <rect width="{w}" height="{h}" fill="#070d19" />
+  <circle cx="{cx}" cy="{cy}" r="{r1}" fill="{c1}" fill-opacity="0.18" stroke="{c1}" stroke-width="2.5" />
+  <circle cx="{cx}" cy="{cy}" r="{int(r1*0.62)}" fill="{c2}" fill-opacity="0.22" stroke="{c2}" stroke-width="2" />
+  <polygon points="{cx},{cy-r1-20} {cx+r1+20},{cy} {cx},{cy+r1+20} {cx-r1-20},{cy}" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" />
 """
 
     svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
   {scene_layers}
-  <rect x="28" y="{h - 92}" width="{w - 56}" height="66" rx="12" fill="#020617" fill-opacity="0.86" stroke="#38bdf8" stroke-opacity="0.55" />
-  <text x="46" y="{h - 62}" fill="#38bdf8" font-family="sans-serif" font-size="13" font-weight="700">STUDIO RENDER &#8226; {safe_style} &#8226; {aspect_ratio}</text>
-  <text x="46" y="{h - 38}" fill="#f8fafc" font-family="sans-serif" font-size="14">{safe_caption}</text>
+  <rect x="26" y="{footer_y}" width="{w - 52}" height="{footer_height}" rx="12" fill="#020617" fill-opacity="0.88" stroke="#38bdf8" stroke-opacity="0.55" />
+  <text x="44" y="{footer_y + 22}" fill="#38bdf8" font-family="sans-serif" font-size="12" font-weight="700">{CLOUD_PROVIDER.upper()} STUDIO &#8226; {safe_style} &#8226; {aspect_ratio}</text>
+  <text x="44" y="{footer_y + 42}" fill="#f8fafc" font-family="sans-serif" font-size="13">{tspans}</text>
 </svg>"""
     return svg.encode("utf-8")
 
@@ -1082,12 +1163,14 @@ def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
 class ChatRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=6000)
     file_id: Optional[str] = Field(default=None)
+    api_key_override: Optional[str] = Field(default=None)
 
 
 class ImageGenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2000)
     style: str = Field(default="photorealistic", max_length=60)
     aspect_ratio: str = Field(default="16:9", max_length=16)
+    api_key_override: Optional[str] = Field(default=None)
 
 
 @app.get("/")
@@ -1117,8 +1200,8 @@ def minimal_ui() -> HTMLResponse:
 @app.get("/health")
 def health() -> Dict[str, Any]:
     backends = {
-        "gcp": ("Vertex AI (Gemini + Imagen 3)", "Firestore + Cloud Storage"),
-        "azure": ("Azure AI Services (OpenAI + Image Studio)", "Cosmos DB + Blob Storage"),
+        "gcp": ("Vertex AI (Gemini 2.5 + Imagen 3)", "Firestore + Cloud Storage"),
+        "azure": ("Azure AI Copilot + BYOK OpenAI/DALL-E", "Cosmos DB + Blob Storage"),
         "local": ("Multimodal LLM & Studio Engine", "In-Memory Session Vault"),
     }
     ai_name, store_name = backends.get(CLOUD_PROVIDER, ("Unknown", "Unknown"))
@@ -1200,7 +1283,11 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
             raise HTTPException(status_code=404, detail=f"Uploaded file '{payload.file_id}' not found")
 
     ttft_ms = (time.perf_counter() - start) * 1000.0 + 18.5
-    response_text, engine, exact_in, exact_out = _generate_grounded_reply(payload.prompt.strip(), file_doc)
+    response_text, engine, routing_status, exact_in, exact_out = _generate_grounded_reply(
+        payload.prompt.strip(),
+        file_doc,
+        api_key_override=payload.api_key_override,
+    )
     total_ms = (time.perf_counter() - start) * 1000.0 + 24.0
 
     turn_id = f"turn-{uuid.uuid4().hex[:10]}"
@@ -1208,6 +1295,7 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
     if file_doc:
         report_content = (
             f"GROUNDED DOCUMENT ANALYSIS REPORT ({turn_id})\n"
+            f"Cloud Engine: {engine} ({routing_status})\n"
             f"Source File: {file_doc.get('filename')} ({file_doc.get('storage_uri')})\n"
             f"Prompt: {payload.prompt.strip()}\n"
             f"Generated At: {datetime.now(timezone.utc).isoformat()}\n"
@@ -1223,6 +1311,7 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
     context_text = file_doc.get("extracted_text", "") if file_doc else ""
     nerds_stats = _build_nerds_stats(
         model_engine=engine,
+        routing_status=routing_status,
         prompt_text=payload.prompt,
         context_text=context_text,
         completion_text=response_text,
@@ -1254,19 +1343,25 @@ def generate_studio_image(payload: ImageGenerateRequest) -> Dict[str, Any]:
     ttft_ms = 42.0
     image_id = f"img-{uuid.uuid4().hex[:10]}"
 
-    png_bytes = _try_vertex_imagen(f"{payload.prompt.strip()} ({payload.style})", payload.aspect_ratio)
-    if png_bytes:
-        storage_uri = _upload_asset_bytes(f"generated/{image_id}.png", png_bytes, "image/png")
-        data_uri = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
-        engine_label = f"Vertex AI Imagen 3 ({VERTEX_IMAGEN_MODEL})"
+    live_img, routing_status = _try_live_image_generation(
+        payload.prompt.strip(),
+        payload.style,
+        payload.aspect_ratio,
+        api_key_override=payload.api_key_override,
+    )
+    if live_img:
+        raw_img, mime_type, engine_label = live_img
+        ext = "png" if mime_type == "image/png" else "svg"
+        storage_uri = _upload_asset_bytes(f"generated/{image_id}.{ext}", raw_img, mime_type)
+        data_uri = f"data:{mime_type};base64," + base64.b64encode(raw_img).decode("ascii")
     else:
         svg_bytes = _render_scene_svg(payload.prompt.strip(), payload.style, payload.aspect_ratio)
         storage_uri = _upload_asset_bytes(f"generated/{image_id}.svg", svg_bytes, "image/svg+xml")
         data_uri = "data:image/svg+xml;base64," + base64.b64encode(svg_bytes).decode("ascii")
         engine_label = (
-            "Imagen 3 / Semantic Scene Studio (GCP)"
+            "Imagen 3 Fallback Scene Composer (GCP)"
             if CLOUD_PROVIDER == "gcp"
-            else ("Azure AI Semantic Scene Studio (Azure)" if CLOUD_PROVIDER == "azure" else "Nano Banana Scene Studio")
+            else ("Azure Architectural Vector Studio (Azure)" if CLOUD_PROVIDER == "azure" else "Semantic Vector Studio")
         )
 
     total_ms = (time.perf_counter() - start) * 1000.0 + 65.0
@@ -1276,6 +1371,7 @@ def generate_studio_image(payload: ImageGenerateRequest) -> Dict[str, Any]:
     )
     nerds_stats = _build_nerds_stats(
         model_engine=engine_label,
+        routing_status=routing_status,
         prompt_text=payload.prompt,
         context_text="",
         completion_text=caption_text + (" " * 160),
