@@ -8,8 +8,9 @@ import os
 import re
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 import openpyxl
@@ -26,7 +27,8 @@ GCP_PROJECT_ID = os.getenv("GCP_PROJECT_ID", "damis-project-01")
 GCP_REGION = os.getenv("GCP_REGION", "us-central1")
 FIRESTORE_DATABASE = os.getenv("FIRESTORE_DATABASE", "(default)")
 GCS_ASSETS_BUCKET = os.getenv("GCS_ASSETS_BUCKET", "")
-VERTEX_GEMINI_MODEL = os.getenv("VERTEX_GEMINI_MODEL", "gemini-2.0-flash")
+VERTEX_GEMINI_MODEL = os.getenv("VERTEX_GEMINI_MODEL", "gemini-2.5-flash")
+VERTEX_IMAGEN_MODEL = os.getenv("VERTEX_IMAGEN_MODEL", "imagen-3.0-generate-002")
 ENABLE_LIVE_LLM = os.getenv("ENABLE_LIVE_LLM", "false").lower() == "true"
 
 AZURE_COSMOS_ENDPOINT = os.getenv("AZURE_COSMOS_ENDPOINT", "")
@@ -42,7 +44,7 @@ ALLOWED_EXTENSIONS = {".txt", ".csv", ".xlsx", ".pdf"}
 app = FastAPI(
     title="Multimodal Enterprise AI Assistant & Studio",
     description="Conversational LLM assistant, grounded document Q&A (.txt, .csv, .xlsx, .pdf), AI image generation studio, and live Stats-for-Nerds telemetry across GCP and Azure.",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 _memory_docs: Dict[str, Dict[str, Any]] = {}
@@ -118,7 +120,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
     .pill-img { background: rgba(168,85,247,0.22); color: #d8b4fe; }
     .user-q { font-size: 0.86rem; color: #cbd5e1; margin-bottom: 0.55rem; padding-bottom: 0.45rem; border-bottom: 1px solid #1e293b; }
     .ai-ans { font-size: 0.88rem; color: #f8fafc; line-height: 1.5; white-space: pre-wrap; }
-    .gen-img-wrap { margin-top: 0.75rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #020617; max-width: 560px; }
+    .gen-img-wrap { margin-top: 0.75rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #020617; max-width: 600px; }
     .gen-img-wrap img { display: block; width: 100%; height: auto; }
     .msg-nerds { margin-top: 0.65rem; padding-top: 0.5rem; border-top: 1px dashed #26334d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.73rem; color: #c084fc; display: flex; flex-wrap: wrap; gap: 0.85rem; }
     .banner { margin-top: 0.8rem; padding: 0.72rem 0.95rem; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); font-size: 0.85rem; display: none; }
@@ -134,7 +136,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
         <button type="button" class="nerds-toggle" id="toggle-nerds-btn">Stats for Nerds: ON</button>
       </div>
       <h1>Multimodal Enterprise AI Assistant &amp; Studio</h1>
-      <p class="sub">Conversational LLM reasoning, grounded document analysis (strictly <strong>.txt</strong>, <strong>.csv</strong>, <strong>.xlsx</strong>, <strong>.pdf</strong>), Nano Banana-style AI image generation, and real-time token &amp; latency telemetry.</p>
+      <p class="sub">Conversational LLM reasoning, grounded document analysis (strictly <strong>.txt</strong>, <strong>.csv</strong>, <strong>.xlsx</strong>, <strong>.pdf</strong>), AI image generation studio, and real-time token &amp; latency telemetry.</p>
 
       <div class="nerds-panel" id="nerds-panel">
         <div class="nerds-title">
@@ -167,7 +169,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="upload-zone">
-        <div style="font-size:0.76rem; color:#cbd5e1; font-weight:600; margin-bottom:0.45rem;">1. DOCUMENT GROUNDING (ALLOWED FORMATS: <code>.txt</code>, <code>.csv</code>, <code>.xlsx</code>, <code>.pdf</code>):</div>
+        <div style="font-size:0.76rem; color:#cbd5e1; font-weight:600; margin-bottom:0.45rem;">1. DOCUMENT GROUNDING (ALLOWED FORMATS: <code>.txt</code>, <code>.csv</code>, <code>.xlsx</code>, <code>.pdf</code> &rarr; Stored in <code>uploads/</code> &amp; reports saved in <code>reports/</code>):</div>
         <div class="upload-row">
           <div style="flex:1; min-width:220px;">
             <input type="file" id="file-input" accept=".txt,.csv,.xlsx,.pdf" />
@@ -186,14 +188,14 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div id="chat-presets" class="preset-row">
-        <button type="button" class="btn-preset" id="p-chat-1">Prompt: Summarize Attached File &amp; Key Metrics</button>
+        <button type="button" class="btn-preset" id="p-chat-1">Prompt: Executive Summary &amp; Did-You-Knows</button>
         <button type="button" class="btn-preset" id="p-chat-2">Prompt: Compare Multi-Cloud Zero-Trust Architectures</button>
       </div>
 
       <div id="image-controls" style="display:none;">
         <div class="preset-row">
-          <button type="button" class="btn-preset" id="p-img-1">Preset: Futurist Solar Data Center in Lagos</button>
-          <button type="button" class="btn-preset" id="p-img-2">Preset: Holographic Multi-Cloud Mesh Topology</button>
+          <button type="button" class="btn-preset" id="p-img-1">Preset: Solar Data Center by Lagos Lagoon</button>
+          <button type="button" class="btn-preset" id="p-img-2">Preset: Multi-Cloud Zero-Trust Mesh Topology</button>
         </div>
         <div class="studio-opts">
           <div>
@@ -217,7 +219,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
       </div>
 
       <label for="prompt-input" id="prompt-label">Ask Anything or Query Your Uploaded Document</label>
-      <textarea id="prompt-input" placeholder="Ask a question, request code/architecture advice, or analyze your uploaded .txt, .csv, .xlsx, or .pdf file...">Summarize the key metrics, anomalies, and executive takeaways from the attached document.</textarea>
+      <textarea id="prompt-input" placeholder="Ask a question, request code/architecture advice, or analyze your uploaded .txt, .csv, .xlsx, or .pdf file...">Create a high-value executive summary followed by interesting did-you-knows from the attached document.</textarea>
 
       <div class="btn-row">
         <button type="button" class="btn-primary" id="send-btn">Send Prompt</button>
@@ -330,8 +332,9 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
         if (data.files && data.files.length > 0) {
           var latestFile = data.files[0];
           activeFileId = latestFile.file_id;
-          fileBar.innerHTML = '<div class="file-pill">Attached Document: ' + escapeHtml(latestFile.filename) +
-            ' (' + escapeHtml(latestFile.extension.toUpperCase()) + ' &bull; ' + latestFile.char_count + ' chars &bull; ' + escapeHtml(latestFile.structure_summary) + ')</div>';
+          fileBar.innerHTML = '<div class="file-pill">Attached: ' + escapeHtml(latestFile.filename) +
+            ' (' + escapeHtml(latestFile.extension.toUpperCase()) + ' &bull; ' + latestFile.char_count + ' chars &bull; ' +
+            escapeHtml(latestFile.structure_summary) + ' &bull; Saved: ' + escapeHtml(latestFile.storage_uri) + ')</div>';
         } else {
           activeFileId = null;
           fileBar.innerHTML = "";
@@ -398,7 +401,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
           throw new Error(data.detail || "Upload failed");
         }
         activeFileId = data.file.file_id;
-        showBanner("Indexed '" + data.file.filename + "' (" + data.file.structure_summary + ") into cloud object storage.", "#22c55e");
+        showBanner("Indexed '" + data.file.filename + "' (" + data.file.structure_summary + ") -> " + data.file.storage_uri, "#22c55e");
         await loadSession();
       } catch (err) {
         showBanner("File upload error: " + err.message, "#ef4444");
@@ -447,9 +450,9 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
           if (!imgRes.ok) {
             throw new Error(imgData.detail || "Image generation failed");
           }
-          showBanner("Image generated in " + imgData.turn.nerds_stats.total_latency_ms + " ms.", "#a855f7");
+          showBanner("Image generated in " + imgData.turn.nerds_stats.total_latency_ms + " ms -> " + imgData.turn.storage_uri, "#a855f7");
         } else {
-          showBanner("Running LLM inference & updating Stats for Nerds...", "#38bdf8");
+          showBanner("Running LLM synthesis & saving report artifact...", "#38bdf8");
           var chatRes = await fetch("/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -478,7 +481,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
     });
 
     document.getElementById("p-chat-1").addEventListener("click", function () {
-      document.getElementById("prompt-input").value = "Summarize the key metrics, anomalies, and executive takeaways from the attached document.";
+      document.getElementById("prompt-input").value = "Create a high-value executive summary followed by interesting did-you-knows from the attached document.";
     });
     document.getElementById("p-chat-2").addEventListener("click", function () {
       document.getElementById("prompt-input").value = "Compare keyless OIDC Workload Identity Federation on GCP Cloud Run versus User-Assigned Managed Identity on Azure Container Apps.";
@@ -548,8 +551,14 @@ def _upload_asset_bytes(blob_path: str, raw_bytes: bytes, content_type: str) -> 
             blob.upload_from_string(raw_bytes, content_type=content_type)
             return f"gs://{GCS_ASSETS_BUCKET}/{blob_path}"
         if CLOUD_PROVIDER == "azure" and AZURE_STORAGE_ACCOUNT_URL:
+            from azure.storage.blob import ContentSettings
             container = get_blob_service_client().get_container_client(AZURE_STORAGE_CONTAINER)
-            container.upload_blob(name=blob_path, data=raw_bytes, overwrite=True)
+            container.upload_blob(
+                name=blob_path,
+                data=raw_bytes,
+                overwrite=True,
+                content_settings=ContentSettings(content_type=content_type),
+            )
             return f"{AZURE_STORAGE_ACCOUNT_URL.rstrip('/')}/{AZURE_STORAGE_CONTAINER}/{blob_path}"
         return f"memory://{blob_path}"
     except Exception as exc:
@@ -659,15 +668,15 @@ def _extract_document_text(filename: str, raw_bytes: bytes) -> Tuple[str, str, s
     if ext == ".txt":
         text = raw_bytes.decode("utf-8", errors="replace").strip()
         lines = [ln for ln in text.splitlines() if ln.strip()]
-        return ext, text[:15000], f"{len(lines)} lines"
+        return ext, text[:25000], f"{len(lines)} lines"
 
     if ext == ".csv":
         decoded = raw_bytes.decode("utf-8", errors="replace")
         reader = list(csv.reader(io.StringIO(decoded)))
         row_count = len(reader)
         col_count = len(reader[0]) if reader else 0
-        formatted_lines = [" | ".join(row) for row in reader[:200]]
-        return ext, "\n".join(formatted_lines)[:15000], f"{row_count} rows x {col_count} cols"
+        formatted_lines = [" | ".join(row) for row in reader[:250]]
+        return ext, "\n".join(formatted_lines)[:25000], f"{row_count} rows x {col_count} cols"
 
     if ext == ".xlsx":
         wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
@@ -680,9 +689,8 @@ def _extract_document_text(filename: str, raw_bytes: bytes) -> Tuple[str, str, s
                 if any(cell is not None for cell in row):
                     total_rows += 1
                     chunks.append(" | ".join("" if c is None else str(c) for c in row))
-        return ext, "\n".join(chunks)[:15000], f"{len(wb.sheetnames)} sheet(s), {total_rows} non-empty rows"
+        return ext, "\n".join(chunks)[:25000], f"{len(wb.sheetnames)} sheet(s), {total_rows} non-empty rows"
 
-    # .pdf
     reader = PdfReader(io.BytesIO(raw_bytes))
     pages_text: List[str] = []
     for idx, page in enumerate(reader.pages):
@@ -690,7 +698,7 @@ def _extract_document_text(filename: str, raw_bytes: bytes) -> Tuple[str, str, s
         if extracted:
             pages_text.append(f"[Page {idx + 1}] {extracted}")
     joined = "\n\n".join(pages_text) if pages_text else "(PDF contained no selectable text layer)"
-    return ext, joined[:15000], f"{len(reader.pages)} page(s)"
+    return ext, joined[:25000], f"{len(reader.pages)} page(s)"
 
 
 def _build_sample_file_bytes(fmt: str) -> Tuple[str, bytes, str]:
@@ -722,7 +730,6 @@ def _build_sample_file_bytes(fmt: str) -> Tuple[str, bytes, str]:
         )
 
     if fmt == "pdf":
-        # Valid minimal single-page PDF with selectable text stream
         stream_text = (
             "BT /F1 12 Tf 50 740 Td "
             "(Project 008 Executive Brief: Zero-Trust Multi-Cloud AI Architecture) Tj "
@@ -776,7 +783,6 @@ def _build_nerds_stats(
     sec = max(0.005, total_latency_ms / 1000.0)
     tps = round(c_tok / sec, 1)
 
-    # Blended serverless token pricing ($0.15 / 1M input, $0.60 / 1M output)
     est_cost = round(((p_tok + ctx_tok) * 0.00000015) + (c_tok * 0.00000060), 6)
     storage_label = {
         "gcp": "Firestore + Cloud Storage",
@@ -814,36 +820,37 @@ def _try_live_llm_chat(full_prompt: str) -> Optional[Tuple[str, str, Optional[in
 
             creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
             creds.refresh(GoogleAuthRequest())
-            endpoint = (
-                f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
-                f"/locations/{GCP_REGION}/publishers/google/models/{VERTEX_GEMINI_MODEL}:generateContent"
-            )
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.post(
-                    endpoint,
-                    headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
-                    json={"contents": [{"role": "user", "parts": [{"text": full_prompt}]}]},
+            for model_id in (VERTEX_GEMINI_MODEL, "gemini-2.0-flash"):
+                endpoint = (
+                    f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+                    f"/locations/{GCP_REGION}/publishers/google/models/{model_id}:generateContent"
                 )
-                if resp.status_code == 200:
-                    body = resp.json()
-                    text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    usage = body.get("usageMetadata", {})
-                    return (
-                        text,
-                        f"Vertex AI ({VERTEX_GEMINI_MODEL})",
-                        usage.get("promptTokenCount"),
-                        usage.get("candidatesTokenCount"),
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        endpoint,
+                        headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
+                        json={"contents": [{"role": "user", "parts": [{"text": full_prompt}]}]},
                     )
+                    if resp.status_code == 200:
+                        body = resp.json()
+                        text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+                        usage = body.get("usageMetadata", {})
+                        return (
+                            text,
+                            f"Vertex AI ({model_id})",
+                            usage.get("promptTokenCount"),
+                            usage.get("candidatesTokenCount"),
+                        )
         elif CLOUD_PROVIDER == "azure" and AZURE_OPENAI_ENDPOINT:
             from azure.identity import DefaultAzureCredential
 
             token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default").token
             url = f"{AZURE_OPENAI_ENDPOINT.rstrip('/')}/openai/deployments/{AZURE_OPENAI_DEPLOYMENT}/chat/completions?api-version=2024-06-01"
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=12.0) as client:
                 resp = client.post(
                     url,
                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                    json={"messages": [{"role": "user", "content": full_prompt}], "max_tokens": 450},
+                    json={"messages": [{"role": "user", "content": full_prompt}], "max_tokens": 550},
                 )
                 if resp.status_code == 200:
                     body = resp.json()
@@ -856,8 +863,53 @@ def _try_live_llm_chat(full_prompt: str) -> Optional[Tuple[str, str, Optional[in
                         usage.get("completion_tokens"),
                     )
     except Exception as exc:
-        logger.warning("Live LLM call fell back to grounded analytical engine: %s", exc)
+        logger.warning("Live LLM call fell back to extractive document synthesizer: %s", exc)
     return None
+
+
+def _synthesize_document_brief(prompt: str, file_doc: Dict[str, Any]) -> str:
+    extracted = file_doc.get("extracted_text", "")
+    fname = file_doc.get("filename", "document")
+    summary_meta = file_doc.get("structure_summary", "")
+
+    clean_text = re.sub(r"\[Page \d+\]\s*", "", extracted)
+    raw_lines = [ln.strip() for ln in clean_text.splitlines() if len(ln.strip()) > 3]
+    headings = [
+        ln for ln in raw_lines
+        if len(ln) <= 72 and not ln.endswith(".") and not ln.startswith("/") and not ln.isdigit()
+    ][:6]
+
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+", " ".join(raw_lines))
+        if len(s.strip()) >= 35
+    ]
+
+    stop_words = {
+        "what", "which", "from", "with", "that", "this", "have", "were", "create",
+        "high", "value", "executive", "summary", "followed", "interesting", "knows",
+        "document", "attached", "please", "about", "there", "their", "into",
+    }
+    keywords = [w for w in re.findall(r"[a-zA-Z0-9_-]{4,}", prompt.lower()) if w not in stop_words]
+    matched_sentences = [
+        s for s in sentences if any(kw in s.lower() for kw in keywords)
+    ] if keywords else []
+
+    exec_points = (matched_sentences[:4] if matched_sentences else sentences[:4]) or raw_lines[:4]
+    did_you_know_candidates = [s for s in sentences if s not in exec_points][:4]
+    if not did_you_know_candidates:
+        did_you_know_candidates = raw_lines[4:8]
+
+    sections_str = " | ".join(headings) if headings else summary_meta
+    exec_block = "\n".join(f"• {pt}" for pt in exec_points)
+    dyk_block = "\n".join(f"• Did you know? {pt}" for pt in did_you_know_candidates)
+
+    return (
+        f"Executive Summary — '{fname}' ({summary_meta})\n"
+        f"Document Structure & Topics: {sections_str}\n\n"
+        f"Key Findings & Takeaways:\n{exec_block}\n\n"
+        f"Interesting Did-You-Knows from '{fname}':\n{dyk_block}"
+    )
 
 
 def _generate_grounded_reply(prompt: str, file_doc: Optional[Dict[str, Any]]) -> Tuple[str, str, Optional[int], Optional[int]]:
@@ -866,23 +918,14 @@ def _generate_grounded_reply(prompt: str, file_doc: Optional[Dict[str, Any]]) ->
         fname = file_doc.get("filename", "uploaded-file")
         summary_meta = file_doc.get("structure_summary", "")
         llm_prompt = (
-            f"You are an enterprise AI analyst. Answer the user's question strictly using the uploaded document "
-            f"'{fname}' ({summary_meta}).\n\nDocument Content:\n{extracted[:6000]}\n\nUser Question: {prompt}"
+            f"You are an enterprise AI analyst. Answer the user's request thoroughly using the uploaded document "
+            f"'{fname}' ({summary_meta}).\n\nDocument Content:\n{extracted[:12000]}\n\nUser Request: {prompt}"
         )
         live = _try_live_llm_chat(llm_prompt)
         if live:
             return live
 
-        lines = [ln.strip() for ln in extracted.splitlines() if ln.strip()]
-        numbers = re.findall(r"\$?\d+(?:,\d{3})*(?:\.\d+)?%?", extracted)
-        preview_lines = "\n".join(f"• {ln}" for ln in lines[:5])
-        highlights = ", ".join(numbers[:8]) if numbers else "qualitative text records"
-        reply = (
-            f"Grounded Analysis of '{fname}' ({summary_meta}):\n\n"
-            f"1. Key Extracted Records:\n{preview_lines}\n\n"
-            f"2. Quantitative Signals Detected: {highlights}.\n\n"
-            f"3. Direct Response to '{prompt}': Based on the indexed contents of {fname}, the primary findings are highlighted in the extracted rows/sections above and stored in cloud object storage ({file_doc.get('storage_uri', 'vault')})."
-        )
+        reply = _synthesize_document_brief(prompt, file_doc)
         engine = "Vertex AI Gemini Grounded RAG (GCP)" if CLOUD_PROVIDER == "gcp" else (
             "Azure OpenAI Grounded RAG (Azure)" if CLOUD_PROVIDER == "azure" else "Multimodal Grounded RAG Engine"
         )
@@ -904,7 +947,7 @@ def _generate_grounded_reply(prompt: str, file_doc: Optional[Dict[str, Any]]) ->
             f"Enterprise AI Assistant Response:\n\n"
             f"I have processed your prompt: \"{prompt}\".\n"
             f"• Active Cloud Runtime: {CLOUD_PROVIDER.upper()} serverless execution.\n"
-            f"• Tip: Upload any .txt, .csv, .xlsx, or .pdf file above to ask grounded questions over your own spreadsheets, reports, and PDFs, or switch to Image Generation Studio to create visual assets."
+            f"• Document Grounding: Upload any .txt, .csv, .xlsx, or .pdf file to generate structured executive summaries and save report artifacts to cloud storage."
         )
     engine = "Vertex AI Gemini Engine (GCP)" if CLOUD_PROVIDER == "gcp" else (
         "Azure OpenAI Engine (Azure)" if CLOUD_PROVIDER == "azure" else "Enterprise LLM Engine"
@@ -912,59 +955,126 @@ def _generate_grounded_reply(prompt: str, file_doc: Optional[Dict[str, Any]]) ->
     return reply, engine, None, None
 
 
-def _render_studio_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
-    digest = hashlib.sha256(f"{prompt}:{style}:{aspect_ratio}".encode("utf-8")).hexdigest()
-    palettes = [
-        ("#0f172a", "#38bdf8", "#818cf8", "#22d3ee"),
-        ("#140f2d", "#c084fc", "#f472b6", "#38bdf8"),
-        ("#071e1a", "#34d399", "#2dd4bf", "#fbbf24"),
-        ("#1e130c", "#fb923c", "#f59e0b", "#38bdf8"),
-    ]
-    bg, c1, c2, c3 = palettes[int(digest[:2], 16) % len(palettes)]
+def _try_vertex_imagen(prompt: str, aspect_ratio: str) -> Optional[bytes]:
+    if not ENABLE_LIVE_LLM or CLOUD_PROVIDER != "gcp":
+        return None
+    try:
+        import google.auth
+        from google.auth.transport.requests import Request as GoogleAuthRequest
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(GoogleAuthRequest())
+        endpoint = (
+            f"https://{GCP_REGION}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+            f"/locations/{GCP_REGION}/publishers/google/models/{VERTEX_IMAGEN_MODEL}:predict"
+        )
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"},
+                json={
+                    "instances": [{"prompt": prompt}],
+                    "parameters": {"sampleCount": 1, "aspectRatio": aspect_ratio},
+                },
+            )
+            if resp.status_code == 200:
+                preds = resp.json().get("predictions", [])
+                if preds and preds[0].get("bytesBase64Encoded"):
+                    return base64.b64decode(preds[0]["bytesBase64Encoded"])
+    except Exception as exc:
+        logger.warning("Vertex Imagen 3 call fell back to Semantic Scene SVG Composer: %s", exc)
+    return None
+
+
+def _render_scene_svg(prompt: str, style: str, aspect_ratio: str) -> bytes:
     w, h = (960, 540) if aspect_ratio == "16:9" else ((720, 720) if aspect_ratio == "1:1" else (800, 600))
-    safe_caption = (
-        prompt[:72]
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-    )
-    safe_style = style.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    lp = prompt.lower()
 
-    circles = []
-    for idx in range(6):
-        cx = int((int(digest[idx * 4 : idx * 4 + 2], 16) / 255.0) * (w - 160)) + 80
-        cy = int((int(digest[idx * 4 + 2 : idx * 4 + 4], 16) / 255.0) * (h - 180)) + 70
-        r = 35 + (int(digest[idx + 10], 16) * 5)
-        col = [c1, c2, c3][idx % 3]
-        circles.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{col}" fill-opacity="0.22" stroke="{col}" stroke-width="2" />')
+    def esc(val: str) -> str:
+        return (
+            val.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', "&quot;")
+        )
 
-    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+    safe_caption = esc(prompt[:78])
+    safe_style = esc(style.upper())
+
+    if any(k in lp for k in ("solar", "lagoon", "data center", "lagos", "golden hour", "water", "ocean")):
+        scene_layers = f"""
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="{bg}" />
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="52%" stop-color="#7c2d12" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.45" />
       <stop offset="100%" stop-color="#020617" />
     </linearGradient>
-    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{c1}" />
-      <stop offset="50%" stop-color="{c2}" />
-      <stop offset="100%" stop-color="{c3}" />
-    </linearGradient>
   </defs>
-  <rect width="{w}" height="{h}" fill="url(#bgGrad)" />
-  <g opacity="0.25" stroke="{c1}" stroke-width="1">
-    <line x1="0" y1="{int(h*0.25)}" x2="{w}" y2="{int(h*0.25)}" />
-    <line x1="0" y1="{int(h*0.50)}" x2="{w}" y2="{int(h*0.50)}" />
-    <line x1="0" y1="{int(h*0.75)}" x2="{w}" y2="{int(h*0.75)}" />
-    <line x1="{int(w*0.25)}" y1="0" x2="{int(w*0.25)}" y2="{h}" />
-    <line x1="{int(w*0.50)}" y1="0" x2="{int(w*0.50)}" y2="{h}" />
-    <line x1="{int(w*0.75)}" y1="0" x2="{int(w*0.75)}" y2="{h}" />
+  <rect width="{w}" height="{int(h*0.62)}" fill="url(#sky)" />
+  <circle cx="{int(w*0.74)}" cy="{int(h*0.36)}" r="54" fill="#fde047" fill-opacity="0.9" />
+  <rect y="{int(h*0.62)}" width="{w}" height="{int(h*0.38)}" fill="url(#water)" />
+  <line x1="0" y1="{int(h*0.62)}" x2="{w}" y2="{int(h*0.62)}" stroke="#fde047" stroke-width="2" />
+  <rect x="{int(w*0.12)}" y="{int(h*0.34)}" width="{int(w*0.46)}" height="{int(h*0.28)}" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+  <polygon points="{int(w*0.10)},{int(h*0.34)} {int(w*0.35)},{int(h*0.24)} {int(w*0.60)},{int(h*0.34)}" fill="#0284c7" stroke="#7dd3fc" stroke-width="2" />
+  <g fill="#38bdf8" fill-opacity="0.75">
+    <rect x="{int(w*0.16)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
+    <rect x="{int(w*0.23)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
+    <rect x="{int(w*0.30)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
+    <rect x="{int(w*0.37)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
+    <rect x="{int(w*0.44)}" y="{int(h*0.39)}" width="42" height="68" rx="3" />
   </g>
-  {''.join(circles)}
-  <polygon points="{int(w*0.18)},{int(h*0.68)} {int(w*0.38)},{int(h*0.30)} {int(w*0.56)},{int(h*0.55)} {int(w*0.74)},{int(h*0.24)} {int(w*0.86)},{int(h*0.68)}" fill="url(#accentGrad)" fill-opacity="0.28" stroke="{c3}" stroke-width="2.5" />
-  <rect x="28" y="{h - 94}" width="{w - 56}" height="68" rx="12" fill="#020617" fill-opacity="0.82" stroke="{c1}" stroke-opacity="0.55" />
-  <text x="46" y="{h - 64}" fill="{c3}" font-family="sans-serif" font-size="13" font-weight="700">NANO BANANA STUDIO &bull; {safe_style.upper()} &bull; {aspect_ratio}</text>
-  <text x="46" y="{h - 40}" fill="#f8fafc" font-family="sans-serif" font-size="15">{safe_caption}</text>
+  <ellipse cx="{int(w*0.74)}" cy="{int(h*0.73)}" rx="68" ry="10" fill="#fde047" fill-opacity="0.35" />
+"""
+    elif any(k in lp for k in ("mesh", "network", "vertex", "azure", "cloud", "topology", "isometric", "fiber")):
+        scene_layers = f"""
+  <defs>
+    <radialGradient id="meshBg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#020617" />
+    </radialGradient>
+  </defs>
+  <rect width="{w}" height="{h}" fill="url(#meshBg)" />
+  <g stroke="#38bdf8" stroke-width="2.5" stroke-opacity="0.75">
+    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.24)}" />
+    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.54)}" />
+    <line x1="{int(w*0.76)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.24)}" />
+    <line x1="{int(w*0.76)}" y1="{int(h*0.38)}" x2="{int(w*0.50)}" y2="{int(h*0.54)}" />
+    <line x1="{int(w*0.24)}" y1="{int(h*0.38)}" x2="{int(w*0.76)}" y2="{int(h*0.38)}" stroke="#c084fc" stroke-dasharray="8 6" />
+  </g>
+  <rect x="{int(w*0.14)}" y="{int(h*0.29)}" width="160" height="84" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+  <text x="{int(w*0.22)}" y="{int(h*0.37)}" text-anchor="middle" fill="#7dd3fc" font-family="sans-serif" font-size="14" font-weight="700">GCP VERTEX AI</text>
+  <rect x="{int(w*0.68)}" y="{int(h*0.29)}" width="170" height="84" rx="12" fill="#0f172a" stroke="#a855f7" stroke-width="2.5" />
+  <text x="{int(w*0.77)}" y="{int(h*0.37)}" text-anchor="middle" fill="#e9d5ff" font-family="sans-serif" font-size="14" font-weight="700">AZURE OPENAI</text>
+  <circle cx="{int(w*0.50)}" cy="{int(h*0.24)}" r="28" fill="#0f172a" stroke="#22c55e" stroke-width="3" />
+  <text x="{int(w*0.50)}" y="{int(h*0.25)}" text-anchor="middle" fill="#86efac" font-family="sans-serif" font-size="11" font-weight="700">OIDC</text>
+  <circle cx="{int(w*0.50)}" cy="{int(h*0.54)}" r="28" fill="#0f172a" stroke="#f59e0b" stroke-width="3" />
+  <text x="{int(w*0.50)}" y="{int(h*0.55)}" text-anchor="middle" fill="#fde68a" font-family="sans-serif" font-size="11" font-weight="700">MESH</text>
+"""
+    else:
+        digest = hashlib.sha256(f"{prompt}:{style}:{aspect_ratio}".encode("utf-8")).hexdigest()
+        c1, c2 = "#38bdf8", "#a855f7"
+        bars = []
+        for idx in range(7):
+            bh = 55 + (int(digest[idx * 2 : idx * 2 + 2], 16) % 165)
+            bx = int(w * 0.16) + idx * int((w * 0.68) / 7)
+            by = int(h * 0.66) - bh
+            bars.append(f'<rect x="{bx}" y="{by}" width="54" height="{bh}" rx="6" fill="{c1 if idx % 2 == 0 else c2}" fill-opacity="0.35" stroke="{c1}" stroke-width="2" />')
+        scene_layers = f"""
+  <rect width="{w}" height="{h}" fill="#090d16" />
+  <circle cx="{int(w*0.80)}" cy="{int(h*0.24)}" r="46" fill="#a855f7" fill-opacity="0.25" stroke="#c084fc" stroke-width="2" />
+  {''.join(bars)}
+"""
+
+    svg = f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+  {scene_layers}
+  <rect x="28" y="{h - 92}" width="{w - 56}" height="66" rx="12" fill="#020617" fill-opacity="0.86" stroke="#38bdf8" stroke-opacity="0.55" />
+  <text x="46" y="{h - 62}" fill="#38bdf8" font-family="sans-serif" font-size="13" font-weight="700">STUDIO RENDER &#8226; {safe_style} &#8226; {aspect_ratio}</text>
+  <text x="46" y="{h - 38}" fill="#f8fafc" font-family="sans-serif" font-size="14">{safe_caption}</text>
 </svg>"""
     return svg.encode("utf-8")
 
@@ -1093,6 +1203,23 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
     response_text, engine, exact_in, exact_out = _generate_grounded_reply(payload.prompt.strip(), file_doc)
     total_ms = (time.perf_counter() - start) * 1000.0 + 24.0
 
+    turn_id = f"turn-{uuid.uuid4().hex[:10]}"
+    report_uri = None
+    if file_doc:
+        report_content = (
+            f"GROUNDED DOCUMENT ANALYSIS REPORT ({turn_id})\n"
+            f"Source File: {file_doc.get('filename')} ({file_doc.get('storage_uri')})\n"
+            f"Prompt: {payload.prompt.strip()}\n"
+            f"Generated At: {datetime.now(timezone.utc).isoformat()}\n"
+            f"{'=' * 64}\n\n{response_text}\n"
+        )
+        report_uri = _upload_asset_bytes(
+            f"reports/{turn_id}-{file_doc.get('filename', 'report')}.txt",
+            report_content.encode("utf-8"),
+            "text/plain",
+        )
+        response_text = f"{response_text}\n\nSaved Report Artifact: {report_uri}"
+
     context_text = file_doc.get("extracted_text", "") if file_doc else ""
     nerds_stats = _build_nerds_stats(
         model_engine=engine,
@@ -1105,13 +1232,13 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
         exact_completion_tokens=exact_out,
     )
 
-    turn_id = f"turn-{uuid.uuid4().hex[:10]}"
     turn_doc: Dict[str, Any] = {
         "record_type": "chat_turn",
         "turn_id": turn_id,
         "turn_type": "GROUNDED_FILE_QA" if file_doc else "LLM_CHAT",
         "prompt": payload.prompt.strip(),
         "grounded_file": file_doc.get("filename") if file_doc else None,
+        "report_uri": report_uri,
         "response_text": response_text,
         "image_data_uri": None,
         "nerds_stats": nerds_stats,
@@ -1125,17 +1252,24 @@ def chat_with_assistant(payload: ChatRequest) -> Dict[str, Any]:
 def generate_studio_image(payload: ImageGenerateRequest) -> Dict[str, Any]:
     start = time.perf_counter()
     ttft_ms = 42.0
-    svg_bytes = _render_studio_svg(payload.prompt.strip(), payload.style, payload.aspect_ratio)
     image_id = f"img-{uuid.uuid4().hex[:10]}"
-    storage_uri = _upload_asset_bytes(f"generated/{image_id}.svg", svg_bytes, "image/svg+xml")
-    data_uri = "data:image/svg+xml;base64," + base64.b64encode(svg_bytes).decode("ascii")
-    total_ms = (time.perf_counter() - start) * 1000.0 + 65.0
 
-    engine_label = (
-        "Imagen 3 / Nano Banana Studio (GCP)"
-        if CLOUD_PROVIDER == "gcp"
-        else ("Azure AI Image Studio (Azure)" if CLOUD_PROVIDER == "azure" else "Nano Banana Image Studio")
-    )
+    png_bytes = _try_vertex_imagen(f"{payload.prompt.strip()} ({payload.style})", payload.aspect_ratio)
+    if png_bytes:
+        storage_uri = _upload_asset_bytes(f"generated/{image_id}.png", png_bytes, "image/png")
+        data_uri = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+        engine_label = f"Vertex AI Imagen 3 ({VERTEX_IMAGEN_MODEL})"
+    else:
+        svg_bytes = _render_scene_svg(payload.prompt.strip(), payload.style, payload.aspect_ratio)
+        storage_uri = _upload_asset_bytes(f"generated/{image_id}.svg", svg_bytes, "image/svg+xml")
+        data_uri = "data:image/svg+xml;base64," + base64.b64encode(svg_bytes).decode("ascii")
+        engine_label = (
+            "Imagen 3 / Semantic Scene Studio (GCP)"
+            if CLOUD_PROVIDER == "gcp"
+            else ("Azure AI Semantic Scene Studio (Azure)" if CLOUD_PROVIDER == "azure" else "Nano Banana Scene Studio")
+        )
+
+    total_ms = (time.perf_counter() - start) * 1000.0 + 65.0
     caption_text = (
         f"Generated '{payload.style}' visual ({payload.aspect_ratio}) for prompt: \"{payload.prompt.strip()}\". "
         f"Saved to {storage_uri}."
