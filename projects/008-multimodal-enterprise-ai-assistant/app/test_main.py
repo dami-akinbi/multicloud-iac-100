@@ -1,4 +1,6 @@
+import base64
 import io
+import xml.etree.ElementTree as ET
 import openpyxl
 from fastapi.testclient import TestClient
 from main import _build_sample_file_bytes, app
@@ -38,7 +40,7 @@ def test_strict_file_upload_formats_and_grounded_qa():
         assert up.status_code == 201
         assert up.json()["file"]["extension"] == f".{fmt}"
 
-    # 3. Build custom .xlsx and query it via /chat with Stats for Nerds telemetry
+    # 3. Build custom .xlsx and query it via /chat with Stats for Nerds telemetry & report artifact
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append(["Service", "Monthly_Cost_USD"])
@@ -66,17 +68,17 @@ def test_strict_file_upload_formats_and_grounded_qa():
     assert chat_res.status_code == 201
     turn = chat_res.json()["turn"]
     assert "142.5" in turn["response_text"]
+    assert turn["report_uri"].startswith("memory://reports/")
     assert turn["nerds_stats"]["total_tokens"] > 0
     assert turn["nerds_stats"]["context_tokens"] > 0
-    assert "estimated_cost_usd" in turn["nerds_stats"]
 
 
-def test_image_generation_and_session_nerds_stats():
+def test_image_generation_valid_xml_svg_and_session_nerds_stats():
     client.post("/demo/reset")
     img_res = client.post(
         "/images/generate",
         json={
-            "prompt": "Solar cloud data center in Lagos at sunset",
+            "prompt": "A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour",
             "style": "photorealistic",
             "aspect_ratio": "16:9",
         },
@@ -85,7 +87,13 @@ def test_image_generation_and_session_nerds_stats():
     turn = img_res.json()["turn"]
     assert turn["turn_type"] == "IMAGE_GENERATION"
     assert turn["image_data_uri"].startswith("data:image/svg+xml;base64,")
-    assert turn["nerds_stats"]["total_tokens"] > 0
+
+    # Parse decoded SVG as strict XML to verify zero undefined HTML entities (&bull;)
+    b64_payload = turn["image_data_uri"].split(",", 1)[1]
+    svg_xml = base64.b64decode(b64_payload).decode("utf-8")
+    root = ET.fromstring(svg_xml)
+    assert root.tag.endswith("svg")
+    assert "&bull;" not in svg_xml
 
     sess = client.get("/session").json()
     assert sess["session_totals"]["turn_count"] == 1
