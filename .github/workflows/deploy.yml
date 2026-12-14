@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage, 007-ai-predictive-inventory-forecasting)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage, 007-ai-predictive-inventory-forecasting, 008-multimodal-enterprise-ai-assistant)"
         required: true
-        default: "007-ai-predictive-inventory-forecasting"
+        default: "008-multimodal-enterprise-ai-assistant"
         type: string
       cloud_target:
         description: "Target cloud to spin up"
@@ -189,6 +189,25 @@ jobs:
             curl -fsS -X POST "${SERVICE_URL}/skus/SKU-GPU-900/approve-po" | jq '.sku | {sku_code, current_stock, stockout_risk, po_status}'
             curl -fsS -X POST "${SERVICE_URL}/reports/procurement-digest" | jq '{headline, at_risk_skus, recommended_po_units, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/inventory" | jq '{total_skus, at_risk_count, recommended_po_units, recommended_po_spend_usd}'
+          elif [ "${{ inputs.project_name }}" = "008-multimodal-enterprise-ai-assistant" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            printf '{"test":1}' > /tmp/bad.json
+            BAD_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${SERVICE_URL}/files/upload" -F "file=@/tmp/bad.json;type=application/json")
+            echo "Disallowed .json upload HTTP Status: ${BAD_CODE}"
+            [ "${BAD_CODE}" = "400" ]
+            curl -fsS -X POST "${SERVICE_URL}/files/sample/csv" | jq '.file | {file_id, filename, extension, structure_summary}'
+            XLSX_ID=$(curl -fsS -X POST "${SERVICE_URL}/files/sample/xlsx" | jq -r '.file.file_id')
+            curl -fsS -X POST "${SERVICE_URL}/files/sample/pdf" | jq '.file | {file_id, filename, extension, structure_summary}'
+            curl -fsS -X POST "${SERVICE_URL}/chat" \
+              -H "Content-Type: application/json" \
+              -d "{\"prompt\":\"Which SKU has CRITICAL_STOCKOUT risk in this workbook?\",\"file_id\":\"${XLSX_ID}\"}" | jq '.turn | {turn_type, grounded_file, nerds_stats}'
+            curl -fsS -X POST "${SERVICE_URL}/chat" \
+              -H "Content-Type: application/json" \
+              -d '{"prompt":"Compare keyless OIDC Workload Identity Federation on GCP Cloud Run versus User-Assigned Managed Identity on Azure Container Apps."}' | jq '.turn | {turn_type, nerds_stats}'
+            curl -fsS -X POST "${SERVICE_URL}/images/generate" \
+              -H "Content-Type: application/json" \
+              -d '{"prompt":"A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour","style":"photorealistic","aspect_ratio":"16:9"}' | jq '.turn | {turn_type, storage_uri, nerds_stats}'
+            curl -fsS "${SERVICE_URL}/session" | jq '{file_count: (.files | length), session_totals}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -366,6 +385,25 @@ jobs:
             curl -fsS -X POST "${SERVICE_URL}/skus/SKU-GPU-900/approve-po" | jq '.sku | {sku_code, current_stock, stockout_risk, po_status}'
             curl -fsS -X POST "${SERVICE_URL}/reports/procurement-digest" | jq '{headline, at_risk_skus, recommended_po_units, webhook_dispatched}'
             curl -fsS "${SERVICE_URL}/inventory" | jq '{total_skus, at_risk_count, recommended_po_units, recommended_po_spend_usd}'
+          elif [ "${{ inputs.project_name }}" = "008-multimodal-enterprise-ai-assistant" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            printf '{"test":1}' > /tmp/bad.json
+            BAD_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${SERVICE_URL}/files/upload" -F "file=@/tmp/bad.json;type=application/json")
+            echo "Disallowed .json upload HTTP Status: ${BAD_CODE}"
+            [ "${BAD_CODE}" = "400" ]
+            curl -fsS -X POST "${SERVICE_URL}/files/sample/csv" | jq '.file | {file_id, filename, extension, structure_summary}'
+            XLSX_ID=$(curl -fsS -X POST "${SERVICE_URL}/files/sample/xlsx" | jq -r '.file.file_id')
+            curl -fsS -X POST "${SERVICE_URL}/files/sample/pdf" | jq '.file | {file_id, filename, extension, structure_summary}'
+            curl -fsS -X POST "${SERVICE_URL}/chat" \
+              -H "Content-Type: application/json" \
+              -d "{\"prompt\":\"Which SKU has CRITICAL_STOCKOUT risk in this workbook?\",\"file_id\":\"${XLSX_ID}\"}" | jq '.turn | {turn_type, grounded_file, nerds_stats}'
+            curl -fsS -X POST "${SERVICE_URL}/chat" \
+              -H "Content-Type: application/json" \
+              -d '{"prompt":"Compare keyless OIDC Workload Identity Federation on GCP Cloud Run versus User-Assigned Managed Identity on Azure Container Apps."}' | jq '.turn | {turn_type, nerds_stats}'
+            curl -fsS -X POST "${SERVICE_URL}/images/generate" \
+              -H "Content-Type: application/json" \
+              -d '{"prompt":"A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour","style":"photorealistic","aspect_ratio":"16:9"}' | jq '.turn | {turn_type, storage_uri, nerds_stats}'
+            curl -fsS "${SERVICE_URL}/session" | jq '{file_count: (.files | length), session_totals}'
           fi
 
       - name: Publish Azure Live Demo Summary
