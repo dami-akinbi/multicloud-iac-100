@@ -23,7 +23,7 @@ A 100-project, flat-monorepo engineering portfolio demonstrating **Google Cloud 
 | **005** | [Website Uptime & Content Integrity Monitor](./projects/005-website-uptime-content-monitor) | Cloud Run v2 + Cloud Workflows + Firestore + Cloud Monitoring | Container Apps + Logic Apps + Cosmos DB + Azure Monitor | Completed (Verified Live) |
 | **006** | [Intelligent Customer Inquiry & Triage Manager](./projects/006-intelligent-customer-inquiry-triage) | Cloud Run v2 + Vertex AI / Gemini + Cloud Workflows + Firestore | Container Apps + Azure OpenAI + Logic Apps + Cosmos DB | Completed (Verified Live) |
 | 007 | [AI-Powered Predictive Inventory & Forecasting](./projects/007-ai-predictive-inventory-forecasting) | Cloud Run v2 + BigQuery + Vertex AI / Gemini + Cloud Workflows | Container Apps + Cosmos DB Serverless + Azure AI Services + Logic Apps | Completed (Verified Live) |
-| 008 | [Multimodal Enterprise AI Assistant & Studio](./projects/008-multimodal-enterprise-ai-assistant) | Cloud Run v2 + Vertex AI (Gemini + Imagen 3) + Firestore + Cloud Storage | Container Apps + Azure AI Services (OpenAI + Image Gen) + Cosmos DB + Blob Storage | In Progress |
+| 008 | [Multimodal Enterprise AI Assistant & Studio](./projects/008-multimodal-enterprise-ai-assistant) | Cloud Run v2 + Vertex AI (Gemini + Imagen 3) + Firestore + Cloud Storage | Container Apps + Azure AI Services (OpenAI + Image Gen) + Cosmos DB + Blob Storage | Ready (Live Demo) |
 | **004** | Ephemeral PR Preview Environments | Cloud Run Revisions + Artifact Registry + Cloud Build | Container Apps Revisions + ACR (`az acr build`) | Planned |
 
 ### Tier 2: Intermediate — Networking, Data & Event Streaming
