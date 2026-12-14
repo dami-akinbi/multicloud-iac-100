@@ -25,7 +25,7 @@ variable "image_uri" {
 variable "vertex_gemini_model" {
   description = "Vertex AI Gemini publisher model ID used for chat and grounded document Q&A"
   type        = string
-  default     = "gemini-2.0-flash"
+  default     = "gemini-2.5-flash"
 }
 
 variable "enable_live_llm" {
