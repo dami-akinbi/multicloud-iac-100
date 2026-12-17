@@ -94,6 +94,7 @@ resource "google_cloud_run_v2_service" "app" {
 
   template {
     service_account = google_service_account.app_sa.email
+    timeout         = "120s"
 
     scaling {
       min_instance_count = 0
@@ -106,7 +107,7 @@ resource "google_cloud_run_v2_service" "app" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "512Mi"
+          memory = "1Gi"
         }
         cpu_idle = true
       }
@@ -138,12 +139,17 @@ resource "google_cloud_run_v2_service" "app" {
 
       env {
         name  = "VERTEX_GEMINI_MODEL"
-        value = var.vertex_gemini_model
+        value = "gemini-3.8-flash"
+      }
+
+      env {
+        name  = "VERTEX_IMAGE_MODEL"
+        value = "gemini-3-pro-image"
       }
 
       env {
         name  = "ENABLE_LIVE_LLM"
-        value = var.enable_live_llm
+        value = "true"
       }
     }
   }
