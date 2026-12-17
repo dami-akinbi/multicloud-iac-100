@@ -1,11 +1,16 @@
 import base64
 import io
-import xml.etree.ElementTree as ET
+from unittest.mock import patch
 import openpyxl
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from main import _build_sample_file_bytes, app
 
 client = TestClient(app)
+
+SAMPLE_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 def test_health_and_ui():
@@ -20,6 +25,7 @@ def test_health_and_ui():
     assert ui_res.status_code == 200
     assert "text/html" in ui_res.headers["content-type"]
     assert "Stats for Nerds" in ui_res.text
+    assert "BYOK" not in ui_res.text
 
 
 def test_strict_file_upload_formats_and_grounded_qa():
@@ -58,36 +64,69 @@ def test_strict_file_upload_formats_and_grounded_qa():
     assert xlsx_up.status_code == 201
     fid = xlsx_up.json()["file"]["file_id"]
 
-    chat_res = client.post(
-        "/chat",
-        json={"prompt": "What is the monthly cost of Cloud Run in this spreadsheet?", "file_id": fid},
-    )
+    with patch(
+        "main._call_llm_provider",
+        return_value=(
+            "Cloud Run monthly cost is $142.50.",
+            "Vertex AI (gemini-3.8-flash @ global)",
+            "LIVE_VERTEX_AI (gemini-3.8-flash HTTP 200)",
+            42,
+            10,
+        ),
+    ) as mock_llm:
+        chat_res = client.post(
+            "/chat",
+            json={"prompt": "What is the monthly cost of Cloud Run?", "file_id": fid},
+        )
     assert chat_res.status_code == 201
+    assert "142.5" in mock_llm.call_args[0][0]
     turn = chat_res.json()["turn"]
-    assert "142.5" in turn["response_text"]
+    assert "142.50" in turn["response_text"]
     assert turn["report_uri"].startswith("memory://reports/")
-    assert "routing_status" in turn["nerds_stats"]
+    assert turn["nerds_stats"]["routing_status"] == "LIVE_VERTEX_AI (gemini-3.8-flash HTTP 200)"
 
 
-def test_image_generation_no_truncation_and_valid_xml():
+def test_image_generation_streams_binary_png_and_no_db_base64():
     client.post("/demo/reset")
-    long_prompt = "Create a dreamy, cinematic iPhone lock-screen wallpaper inspired by a romantic street in Paris and the Eiffel Tower"
-    img_res = client.post(
-        "/images/generate",
-        json={
-            "prompt": long_prompt,
-            "style": "cinematic-wallpaper",
-            "aspect_ratio": "9:16",
-        },
-    )
+    with patch(
+        "main._call_image_provider",
+        return_value=(
+            SAMPLE_PNG,
+            "image/png",
+            "Vertex AI (gemini-3-pro-image @ 2K)",
+            "LIVE_VERTEX_IMAGE (gemini-3-pro-image HTTP 200)",
+            0.134,
+        ),
+    ):
+        img_res = client.post(
+            "/images/generate",
+            json={
+                "prompt": "A minimalist architectural glass pavilion in warm sunset light",
+                "style": "photorealistic",
+                "aspect_ratio": "16:9",
+            },
+        )
     assert img_res.status_code == 201
     turn = img_res.json()["turn"]
     assert turn["turn_type"] == "IMAGE_GENERATION"
-    assert turn["image_data_uri"].startswith("data:image/svg+xml;base64,")
+    assert turn["image_url"].startswith("/images/img-")
+    assert "image_data_uri" not in turn
 
-    b64_payload = turn["image_data_uri"].split(",", 1)[1]
-    svg_xml = base64.b64decode(b64_payload).decode("utf-8")
-    root = ET.fromstring(svg_xml)
-    assert root.tag.endswith("svg")
-    # Ensure Eiffel Tower is preserved and not truncated at 78 characters
-    assert "Eiffel Tower" in svg_xml
+    fetch_res = client.get(turn["image_url"])
+    assert fetch_res.status_code == 200
+    assert fetch_res.headers["content-type"] == "image/png"
+    assert fetch_res.content == SAMPLE_PNG
+
+
+def test_upstream_failure_propagates_502_without_fake_fallback():
+    client.post("/demo/reset")
+    with patch(
+        "main._call_image_provider",
+        side_effect=HTTPException(status_code=502, detail="Upstream model error"),
+    ):
+        img_res = client.post(
+            "/images/generate",
+            json={"prompt": "Any test prompt", "style": "photorealistic", "aspect_ratio": "1:1"},
+        )
+    assert img_res.status_code == 502
+    assert "Upstream model error" in img_res.json()["detail"]
