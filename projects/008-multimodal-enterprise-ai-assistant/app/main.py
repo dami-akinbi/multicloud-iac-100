@@ -57,7 +57,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gemini Cloud Studio</title>
+  <title>Fedora Studio</title>
   <style>
     :root {
       --sidebar-bg: #f0f4f9;
@@ -996,7 +996,7 @@ MINIMAL_UI_HTML = r"""<!DOCTYPE html>
               </linearGradient>
             </defs>
           </svg>
-          <span class="hide-collapsed">Gemini Studio</span>
+          <span class="hide-collapsed">Fedora Studio</span>
         </div>
         <div class="sb-top-actions">
           <button type="button" class="icon-btn hide-collapsed" id="search-toggle-btn" title="Search chats">
