@@ -70,23 +70,9 @@ resource "google_storage_bucket" "reports" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_project_iam_custom_role" "bucket_meta_reader" {
-  role_id     = "posture009_bkt_${random_string.suffix.result}"
-  title       = "PostureWatch 009 Bucket Metadata Reader"
-  description = "Read-only bucket configuration and IAM policy inspection without object content access"
-  permissions = ["storage.buckets.get", "storage.buckets.getIamPolicy"]
-}
-
-resource "google_project_iam_custom_role" "run_meta_reader" {
-  role_id     = "posture009_run_${random_string.suffix.result}"
-  title       = "PostureWatch 009 Cloud Run Metadata Reader"
-  description = "Read-only Cloud Run service metadata inspection"
-  permissions = ["run.services.get"]
-}
-
 resource "google_storage_bucket_iam_member" "sa_bucket_meta" {
   bucket = google_storage_bucket.reports.name
-  role   = google_project_iam_custom_role.bucket_meta_reader.name
+  role   = "roles/storage.legacyBucketReader"
   member = "serviceAccount:${google_service_account.app_sa.email}"
 }
 
@@ -180,7 +166,7 @@ resource "google_cloud_run_v2_service_iam_member" "sa_run_meta" {
   project  = var.project_id
   location = var.region
   name     = google_cloud_run_v2_service.app.name
-  role     = google_project_iam_custom_role.run_meta_reader.name
+  role     = "roles/run.viewer"
   member   = "serviceAccount:${google_service_account.app_sa.email}"
 }
 
@@ -241,4 +227,16 @@ resource "google_cloud_scheduler_job" "daily_scan" {
   }
 
   depends_on = [google_project_iam_member.sa_workflows_invoker]
+}
+
+resource "google_project_iam_member" "sa_bucket_iam_reviewer" {
+  project = var.project_id
+  role    = "roles/iam.securityReviewer"
+  member  = "serviceAccount:${google_service_account.app_sa.email}"
+
+  condition {
+    title       = "posture009-bucket-only"
+    description = "Restrict securityReviewer reads to Project 009 evidence bucket only"
+    expression  = "resource.name == 'projects/_/buckets/${google_storage_bucket.reports.name}'"
+  }
 }
