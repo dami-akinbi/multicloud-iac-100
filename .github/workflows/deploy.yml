@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       project_name:
-        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage, 007-ai-predictive-inventory-forecasting, 008-multimodal-enterprise-ai-assistant)"
+        description: "Project folder inside projects/ (e.g., 001-multicloud-url-shortener, 002-event-driven-webhook-processor, 003-cloud-cost-visibility-alerting, 004-automated-multitier-backup-dr, 005-website-uptime-content-monitor, 006-intelligent-customer-inquiry-triage, 007-ai-predictive-inventory-forecasting, 008-multimodal-enterprise-ai-assistant, 009-cloud-posture-iam-drift-auditor)"
         required: true
         default: "008-multimodal-enterprise-ai-assistant"
         type: string
@@ -208,6 +208,14 @@ jobs:
               -H "Content-Type: application/json" \
               -d '{"prompt":"A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour","style":"photorealistic","aspect_ratio":"16:9"}' | jq '.turn | {turn_type, storage_uri, nerds_stats}'
             curl -fsS "${SERVICE_URL}/session" | jq '{file_count: (.files | length), session_totals}'
+          elif [ "${{ inputs.project_name }}" = "009-cloud-posture-iam-drift-auditor" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"project_009"}' | jq '.scan | {scan_id, access_status, compliance_score, finding_count}'
+            curl -fsS -X POST "${SERVICE_URL}/baselines" -H "Content-Type: application/json" -d '{}' | jq '.baseline | {baseline_id, scan_id}'
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"wide"}' | jq '.scan | {scan_id, access_status, blocked_calls}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/drift/mode" -H "Content-Type: application/json" -d '{"mode":"multi_drift"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"fixture"}' | jq '.scan | {scan_id, compliance_score, finding_count, drift_count}'
+            curl -fsS "${SERVICE_URL}/posture" | jq '{total_scans, active_findings, drift_count, least_privilege_blocks}'
           fi
 
       - name: Publish GCP Live Demo Summary
@@ -404,6 +412,14 @@ jobs:
               -H "Content-Type: application/json" \
               -d '{"prompt":"A futuristic solar-powered cloud data center overlooking Lagos lagoon at golden hour","style":"photorealistic","aspect_ratio":"16:9"}' | jq '.turn | {turn_type, storage_uri, nerds_stats}'
             curl -fsS "${SERVICE_URL}/session" | jq '{file_count: (.files | length), session_totals}'
+          elif [ "${{ inputs.project_name }}" = "009-cloud-posture-iam-drift-auditor" ]; then
+            curl -fsS -X POST "${SERVICE_URL}/demo/reset" | jq .
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"project_009"}' | jq '.scan | {scan_id, access_status, compliance_score, finding_count}'
+            curl -fsS -X POST "${SERVICE_URL}/baselines" -H "Content-Type: application/json" -d '{}' | jq '.baseline | {baseline_id, scan_id}'
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"wide"}' | jq '.scan | {scan_id, access_status, blocked_calls}'
+            curl -fsS -X POST "${SERVICE_URL}/demo/drift/mode" -H "Content-Type: application/json" -d '{"mode":"multi_drift"}' | jq .
+            curl -fsS -X POST "${SERVICE_URL}/scans/live" -H "Content-Type: application/json" -d '{"scope":"fixture"}' | jq '.scan | {scan_id, compliance_score, finding_count, drift_count}'
+            curl -fsS "${SERVICE_URL}/posture" | jq '{total_scans, active_findings, drift_count, least_privilege_blocks}'
           fi
 
       - name: Publish Azure Live Demo Summary
